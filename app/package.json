@@ -1,0 +1,13 @@
+{
+  "name": "dow4central",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev --local",
+    "deploy": "wrangler deploy",
+    "test": "node test/lite_roundtrip.mjs"
+  },
+  "devDependencies": {
+    "wrangler": "^4"
+  }
+}

@@ -1,0 +1,19 @@
+name = "dow4central"
+main = "src/worker.js"
+compatibility_date = "2026-12-01"
+
+[assets]
+directory = "public"
+binding = "ASSETS"
+
+[vars]
+TEST = "1"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "dow4central"
+database_id = "00000000-0000-0000-0000-000000000000"
+
+[[kv_namespaces]]
+binding = "FILES"
+id = "00000000000000000000000000000000"

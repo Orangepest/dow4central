@@ -1,0 +1,1135 @@
+import names from "../public/static/data/names.json";
+import units from "../public/static/data/units.json";
+import {
+  FACTIONS, TPS, pyRound, clean, h, u, quote, mmss, ago, iso, ymd, dayMonYearTime, verShort, cmpVersion, newestVersion, jsonScript,
+  nameKey, display, commanderName, fac, replayTable, renderComment, preview, TIME_RE, setData, expandLite, now,
+} from "../public/static/js/lib.js";
+import { pyFloat } from "../public/static/js/views.js";
+
+setData(names, units);
+
+const STEAM_OPENID = "https://steamcommunity.com/openid/login";
+const COOKIE = "dr_s";
+const STATE_COOKIE = "dr_st";
+const SESSION_SECONDS = 60 * 86400;
+const PER_PAGE = 40;
+const MAX_BYTES = 20 * 1024 * 1024;
+const MAX_TOTAL = 900 * 1024 * 1024;
+const MIN_TICKS = 30 * TPS;
+const MODS = "https://lunarmerlin.net/dow4/";
+const INSTALLER = "https://lunarmerlin.net/dow4/Dow4Mods-Setup-latest.exe";
+const VIDEOS = [
+  ["iqCRuDrTzo0", "Ranked", "Dawn of War 4: vs the world's #1 ranked player"],
+  ["9OD8sDBkcys", "Showmatch", "Bikerushownz vs Turin, ranked showdown"],
+  ["M_ZdBMKHAug", "Guide", "How to play Orks like a pro: build order and tips"],
+  ["ZdNiAT6AN4k", "Guide", "Beginner Space Marine guide (Chaplain)"],
+  ["NzQp1SCLJhM", "Guide", "Beginner Necrons guide"],
+];
+const RATES = [
+  ["1 hour", "£25", "One replay or one matchup, looked at properly."],
+  ["2 hours", "£45", "Watch a replay, then work on what went wrong."],
+  ["3 hours", "£65", "Several replays and matchups, and a practice plan for after."],
+];
+const EXTRAS = [
+  ["Intro call, 15 minutes", "Free", "A quick chat before you book anything."],
+  ["Matchup quick tip", "£5", "Tell me the matchup you keep losing and I'll tell you what to change."],
+  ["Replay cast", "£10", "Send a replay and I'll cast it like a tournament game."],
+  ["Build order check", "£10", "Send your build and I'll tell you what I'd change and why."],
+  ["30-minute call", "£15", "Half an hour for one specific question."],
+  ["Replay review", "from £15", "I go through your whole game and tell you what lost it."],
+  ["Faction starter pack", "£20", "An opening and a simple game plan for a faction you are picking up."],
+];
+const CSP = "default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; "
+  + "font-src https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self'; "
+  + "form-action 'self' https://steamcommunity.com; frame-ancestors 'none'; base-uri 'none'";
+
+class HttpError extends Error {
+  constructor(code, msg) {
+    super(msg);
+    this.code = code;
+  }
+}
+
+async function sha(s) {
+  const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s));
+  return Array.from(new Uint8Array(d), (x) => x.toString(16).padStart(2, "0")).join("");
+}
+
+function token(n) {
+  const b = crypto.getRandomValues(new Uint8Array(n));
+  return btoa(String.fromCharCode(...b)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+function safeEq(a, b) {
+  a = String(a || "");
+  b = String(b || "");
+  if (a.length !== b.length || !a.length) return false;
+  let r = 0;
+  for (let i = 0; i < a.length; i++) r |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return r === 0;
+}
+
+function f1(x) {
+  return pyRound(x, 1).toFixed(1);
+}
+
+function teamsFirst(map, key, mk) {
+  if (!map.has(key)) map.set(key, mk());
+  return map.get(key);
+}
+
+class Ctx {
+  constructor(req, env) {
+    this.req = req;
+    this.env = env;
+    this.url = new URL(req.url);
+    this.path = this.url.pathname;
+    this.db = env.DB;
+    this.site = env.SITE || this.url.origin;
+    this.insecure = env.INSECURE === "1";
+    this.test = env.TEST === "1";
+    this._sess = undefined;
+  }
+
+  q(name, dflt = "") {
+    const v = this.url.searchParams.get(name);
+    return v === null || v === "" ? dflt : v;
+  }
+
+  ip() {
+    return this.req.headers.get("CF-Connecting-IP") || "local";
+  }
+
+  cookies() {
+    const out = {};
+    for (const part of (this.req.headers.get("Cookie") || "").split(";")) {
+      const i = part.indexOf("=");
+      if (i > 0) out[part.slice(0, i).trim()] = part.slice(i + 1).trim();
+    }
+    return out;
+  }
+
+  cookie(name, value, maxAge) {
+    const parts = [`${name}=${value}`, "Path=/", `Max-Age=${maxAge}`, "HttpOnly", "SameSite=Lax"];
+    if (!this.insecure) parts.push("Secure");
+    return parts.join("; ");
+  }
+
+  async session() {
+    if (this._sess !== undefined) return this._sess;
+    this._sess = null;
+    const tok = this.cookies()[COOKIE];
+    if (tok) {
+      const r = await this.db.prepare(
+        "select s.csrf, s.expires, u.*, (select count(*) from admins a where a.steam_id=u.steam_id) as is_admin "
+        + "from sessions s join users u on u.steam_id=s.steam_id where s.token_hash=?").bind(await sha(tok)).first();
+      if (r && r.expires > now() && !r.banned) {
+        r.admin = r.is_admin > 0;
+        this._sess = r;
+      }
+    }
+    return this._sess;
+  }
+
+  async rate(kind, key, limit, window) {
+    const t = now();
+    const r = await this.db.prepare("select count(*) as n from hits where kind=? and key=? and t>?").bind(kind, String(key), t - window).first();
+    if (r.n >= limit) return false;
+    const stmts = [this.db.prepare("insert into hits(kind, key, t) values(?,?,?)").bind(kind, String(key), t)];
+    if (Math.random() < 0.02) stmts.push(this.db.prepare("delete from hits where t<?").bind(t - 2 * 86400));
+    await this.db.batch(stmts);
+    return true;
+  }
+
+  send(code, body, ctype = "text/html; charset=utf-8", extra = {}) {
+    const headers = new Headers({
+      "Content-Type": ctype, "X-Content-Type-Options": "nosniff", "Referrer-Policy": "same-origin",
+      "Content-Security-Policy": CSP, "Cache-Control": "no-cache",
+    });
+    if (this.test) headers.set("X-Robots-Tag", "noindex");
+    for (const [k, v] of Object.entries(extra)) {
+      if (Array.isArray(v)) for (const one of v) headers.append(k, one);
+      else headers.set(k, v);
+    }
+    if (body !== null && typeof body === "object" && !(body instanceof ReadableStream) && !(body instanceof ArrayBuffer)) {
+      body = JSON.stringify(body);
+      headers.set("Content-Type", "application/json; charset=utf-8");
+    }
+    return new Response(this.req.method === "HEAD" ? null : body, { status: code, headers });
+  }
+
+  text(code, msg) {
+    return this.send(code, msg, "text/plain; charset=utf-8");
+  }
+
+  redirect(to, cookies = []) {
+    return this.send(303, "", "text/plain", { Location: to, "Set-Cookie": cookies });
+  }
+
+  async page(title, body, { code = 200, wide = false, og = null, script = "" } = {}) {
+    const s = await this.session();
+    const who = s
+      ? `<a class="me" href="${h(u("/me"))}">${s.avatar ? `<img src="${h(s.avatar)}" alt="" width="28" height="28">` : ""}<span>${h(s.name)}</span></a>`
+      : `<a class="steam" href="${h(u("/login?next=" + quote(this.path + this.url.search)))}">Sign in with Steam</a>`;
+    const path = this.path || "/";
+    const nav = (href, label, cls = "") => {
+      const here = path === href || (href !== "/" && path.startsWith(href)) || (href === "/" && path.startsWith("/r/"));
+      return `<a href="${h(u(href))}"${cls ? ` class="${cls}"` : ""}${here ? ' aria-current="page"' : ""}>${label}</a>`;
+    };
+    const links = [nav("/", "Replays"), nav("/stats", "Stats"), nav("/upload", "Upload"), nav("/guide", "Guide")]
+      .concat(s ? [nav("/u/" + s.steam_id, "Profile")] : [])
+      .concat([nav("/corner", `<img src="${h(u("/static/img/logo.jpg"))}" alt="" width="22" height="22">Bikerush's corner`, "cornerlink")]).join("");
+    const find = path === "/" ? ""
+      : `<form class="find" action="${h(u("/"))}" method="get" role="search"><input type="search" name="q" placeholder="Player or map" aria-label="Search replays" value="${h(this.q("q"))}"></form>`;
+    const doc = `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${h(title)}</title>
+${this.ogTags(title, og)}${this.test ? '<meta name="robots" content="noindex">\n' : ""}<link rel="icon" href="${u("/static/img/logo.jpg")}">
+<script src="${u("/static/js/pre.js?1")}"></script>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Michroma&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="${u("/static/css/style.css?1")}">
+</head>
+<body>
+<header class="top"><div class="bar">
+<a class="brand" href="${u("/")}">DoW4<span>/</span>central</a>
+<nav>${links}</nav>
+${find}
+${who}
+</div></header>
+${this.test ? '<div class="testbar">Preview of the new site. Data here is a copy and may be reset.</div>' : ""}<main class="${wide ? "wide" : ""}">
+${body}
+</main>
+<footer class="foot"><div><span>Replays play back in game with <a href="${MODS}">Dow4Replays or Dow4Observer</a>, on the patch they were recorded on.</span><span>Fan site. Not affiliated with Games Workshop, King Art or Deep Silver.</span></div></footer>
+${script}<script type="module" src="${u("/static/js/client.js?1")}"></script>
+</body>
+</html>`;
+    return this.send(code, doc);
+  }
+
+  ogTags(title, og) {
+    og = og || {};
+    const tags = [["og:site_name", "DoW4 Central"], ["og:type", "website"], ["og:title", og.title || title],
+      ["og:url", this.site + this.path], ["og:description", og.description || "Dawn of War IV replays with build orders, army charts, trades and stats."]];
+    let out = tags.map(([k, v]) => `<meta property="${k}" content="${h(v)}">\n`).join("");
+    out += `<meta name="description" content="${h(tags[tags.length - 1][1])}">\n<meta name="theme-color" content="#101113">\n`;
+    return out;
+  }
+
+  async form() {
+    const n = Number(this.req.headers.get("Content-Length") || 0);
+    if (n > 64 * 1024) return null;
+    const text = await this.req.text();
+    if (text.length > 64 * 1024) return null;
+    const out = {};
+    for (const [k, v] of new URLSearchParams(text)) if (!(k in out) && v !== "") out[k] = v;
+    return out;
+  }
+
+  notFound(what = "Page not found") {
+    return this.page(what, `<h1>${h(what)}</h1><p><a href="${h(u("/"))}">Back to the replays</a></p>`, { code: 404 });
+  }
+}
+
+async function fetchPlayers(db, ids) {
+  const out = new Map();
+  if (!ids.length) return out;
+  const r = await db.prepare(`select * from replay_players where replay_id in (${ids.map(() => "?").join(",")}) order by slot`).bind(...ids).all();
+  for (const p of r.results) teamsFirst(out, p.replay_id, () => []).push(p);
+  return out;
+}
+
+async function commentCounts(db, ids) {
+  const out = new Map();
+  if (!ids.length) return out;
+  const r = await db.prepare(`select replay_id, count(*) as n from comments where deleted=0 and replay_id in (${ids.map(() => "?").join(",")}) group by replay_id`).bind(...ids).all();
+  for (const x of r.results) out.set(x.replay_id, x.n);
+  return out;
+}
+
+async function newest(db) {
+  const r = await db.prepare("select distinct version from replays").all();
+  return newestVersion(r.results.map((x) => x.version));
+}
+
+async function steamProfile(sid) {
+  try {
+    const res = await fetch(`https://steamcommunity.com/profiles/${sid}/?xml=1`, { headers: { "User-Agent": "dow4central" }, signal: AbortSignal.timeout(6000) });
+    const x = (await res.text()).slice(0, 300000);
+    const name = /<steamID><!\[CDATA\[([\s\S]*?)\]\]><\/steamID>/.exec(x);
+    const av = /<avatarMedium><!\[CDATA\[(https:\/\/[^\]\s]+)\]\]><\/avatarMedium>/.exec(x);
+    return [name ? clean(name[1], 40) : null, av ? av[1] : null];
+  } catch {
+    return [null, null];
+  }
+}
+
+async function steamVerify(C, q) {
+  if (q["openid.mode"] !== "id_res" || q["openid.op_endpoint"] !== STEAM_OPENID) return null;
+  if (!(q["openid.return_to"] || "").startsWith(C.site + "/auth/steam?")) return null;
+  const m = /^https:\/\/steamcommunity\.com\/openid\/id\/(\d{17})$/.exec(q["openid.claimed_id"] || "");
+  if (!m || q["openid.identity"] !== q["openid.claimed_id"]) return null;
+  const check = new URLSearchParams();
+  for (const [k, v] of Object.entries(q)) if (k.startsWith("openid.")) check.set(k, v);
+  check.set("openid.mode", "check_authentication");
+  try {
+    const res = await fetch(STEAM_OPENID, {
+      method: "POST", body: check.toString(), signal: AbortSignal.timeout(8000),
+      headers: { "Content-Type": "application/x-www-form-urlencoded", "User-Agent": "dow4central" },
+    });
+    const body = (await res.text()).slice(0, 4096);
+    return /^is_valid\s*:\s*true\s*$/m.test(body) ? m[1] : null;
+  } catch {
+    return null;
+  }
+}
+
+async function home(C) {
+  const text = C.q("q").trim().slice(0, 60), fa = C.q("a"), fb = C.q("b"), mp = C.q("map"), patch = C.q("patch");
+  let page = parseInt(C.q("page", "1"), 10);
+  if (!(page >= 1)) page = 1;
+  const where = [], args = [];
+  if (text) {
+    const like = "%" + text.toLowerCase().replace(/%/g, "") + "%";
+    where.push("(lower(r.map) like ? or lower(r.title) like ? or exists(select 1 from replay_players x where x.replay_id=r.id and x.name_key like ?))");
+    args.push(like, like, like);
+  }
+  for (const f of new Set([fa, fb].filter(Boolean))) {
+    if (f in FACTIONS) {
+      const need = fa === fb ? 2 : 1;
+      where.push(`(select count(*) from replay_players x where x.replay_id=r.id and x.faction=?)>=${need}`);
+      args.push(f);
+    }
+  }
+  if (mp) { where.push("r.map=?"); args.push(mp); }
+  if (patch) { where.push("r.version=?"); args.push(patch); }
+  const sw = where.length ? " where " + where.join(" and ") : "";
+  const db = C.db;
+  const [totalR, rowsR, mapsR, versR, allR, revR, latestR, talkR] = await db.batch([
+    db.prepare("select count(*) as n from replays r" + sw).bind(...args),
+    db.prepare(`select r.id, r.map, r.title, r.source, r.version, r.duration, r.played, r.winner_team from replays r${sw} order by r.played desc limit ? offset ?`).bind(...args, PER_PAGE, (page - 1) * PER_PAGE),
+    db.prepare("select distinct map from replays order by map"),
+    db.prepare("select distinct version from replays"),
+    db.prepare("select count(*) as n from replays"),
+    db.prepare("select replay_id from reviews"),
+    db.prepare("select v.replay_id, v.body, r.map from reviews v join replays r on r.id=v.replay_id order by v.updated desc limit 1"),
+    db.prepare("select c.body, c.created, c.replay_id, c.id, u.name, r.map from comments c join users u on u.steam_id=c.steam_id join replays r on r.id=c.replay_id where c.deleted=0 order by c.created desc limit 5"),
+  ]);
+  const total = totalR.results[0].n;
+  const rows = rowsR.results;
+  const ids = rows.map((r) => r.id);
+  const latest = latestR.results[0];
+  const [players, cc, latestPlayers] = await Promise.all([
+    fetchPlayers(db, ids), commentCounts(db, ids), latest ? fetchPlayers(db, [latest.replay_id]) : new Map(),
+  ]);
+  const versions = versR.results.map((x) => x.version).sort((a, b) => cmpVersion(b, a));
+  const nv = newestVersion(versR.results.map((x) => x.version));
+  const maps = mapsR.results.map((x) => x.map);
+  const reviewed = new Set(revR.results.map((x) => x.replay_id));
+  const talk = talkR.results;
+  const sel = (name, cur, options, anyLabel) => `<select name="${name}" aria-label="${h(anyLabel)}"><option value="">${h(anyLabel)}</option>`
+    + options.map(([v, l]) => `<option value="${h(v)}"${v === cur ? " selected" : ""}>${h(l)}</option>`).join("") + "</select>";
+  const facs = Object.entries(FACTIONS);
+  const filters = `<form class="filters" method="get" action="${h(u("/"))}"><input type="hidden" name="q" value="${h(text)}">`
+    + `<label>Faction${sel("a", fa, facs, "Any")}</label><span class="vs">vs</span><label>Faction${sel("b", fb, facs, "Any")}</label>`
+    + `<label>Map${sel("map", mp, maps.map((m) => [m, m]), "Any map")}</label><label>Patch${sel("patch", patch, versions.map((v) => [v, verShort(v) + (v === nv ? " newest" : "")]), "Any patch")}</label><button type="submit">Filter</button></form>`;
+  let pages = "";
+  if (total > PER_PAGE) {
+    const qs = new URLSearchParams(C.url.search);
+    qs.delete("page");
+    const link = (p) => {
+      const x = new URLSearchParams(qs);
+      x.set("page", String(p));
+      return h(x.toString());
+    };
+    const l = [];
+    if (page > 1) l.push(`<a href="?${link(page - 1)}">Newer</a>`);
+    l.push(`<span>Page ${page} of ${Math.ceil(total / PER_PAGE)}</span>`);
+    if (page * PER_PAGE < total) l.push(`<a href="?${link(page + 1)}">Older</a>`);
+    pages = `<nav class="pages">${l.join("")}</nav>`;
+  }
+  let side = "";
+  if (talk.length) {
+    side = '<section class="recent"><h2>Latest comments</h2><ul>' + talk.map((c) => `<li><a href="${h(u(`/r/${c.replay_id}#c${c.id}`))}"><b>${h(c.name)}</b> on ${h(c.map)}</a><p>${h(preview(c.body))}</p></li>`).join("") + "</ul></section>";
+  }
+  const rev = latest
+    ? `<a class="item" href="${h(u("/r/" + latest.replay_id))}#take"><span class="k">Latest review</span><b>${h((latestPlayers.get(latest.replay_id) || []).map((p) => p.name).join(" v "))}, ${h(latest.map)}</b><span>${h(preview(latest.body, 110))}</span></a>`
+    : "";
+  const vid = VIDEOS[0];
+  const card = `<section class="ccard" aria-label="Bikerush's corner"><a class="ban" href="${h(u("/corner"))}"><img src="${h(u("/static/img/banner.jpg"))}" alt="Bikerushownz"></a>`
+    + `<div class="in"><div class="t"><h2>BIKERUSH'S CORNER</h2><a href="${h(u("/corner"))}">Open</a></div>${rev}`
+    + `<a class="item vid" href="https://www.youtube.com/watch?v=${vid[0]}"><img src="${h(u(`/static/img/yt-${vid[0].toLowerCase().replace(/_/g, "-")}.jpg`))}" alt=""><span>${h(vid[2])}</span></a>`
+    + `<a class="bbtn" href="${h(u("/corner#coaching"))}">Get coached, from £25</a></div></section>`;
+  const mod = '<section class="recent"><h2>Get your games here</h2><p class="mute small">Install the free replay mod and every '
+    + `match you play is saved with a kill log, ready to upload.</p><a class="btn" href="${MODS}">Get the mod</a></section>`;
+  const aside = `<aside>${card}${side}${mod}</aside>`;
+  const head = `<div class="hero"><div class="txt"><h1>Dawn of War IV replays, taken apart.</h1><p>${allR.results[0].n} games with build orders, kill logs, `
+    + "trades and a performance read. Results stay hidden until you open one.</p></div>"
+    + `<form class="go" action="${h(u("/"))}" method="get" role="search"><input type="search" name="q" value="${h(text)}" placeholder="Player or map" aria-label="Search replays">`
+    + `<a class="btn" href="${h(u("/upload"))}">Upload</a></form></div>`;
+  const shown = where.length ? `${total} match${total === 1 ? "" : "es"}` : "";
+  const body = `${head}<div class="split"><section>${filters}${shown ? `<p class="count">${shown}</p>` : ""}`
+    + replayTable(rows, players, cc, nv, where.length ? "No replays match." : "No replays yet. Upload the first one.", reviewed)
+    + `${pages}</section>${aside}</div>`;
+  return C.page("DoW4 Central", body, { wide: true });
+}
+
+async function loadReplay(C, rid) {
+  return C.db.prepare("select r.*, u.name as uploader_name, u.avatar as uploader_avatar from replays r left join users u on u.steam_id=r.uploader_id where r.id=?").bind(rid).first();
+}
+
+function takeHtml(r, review, ask, s, duration) {
+  const rid = r.id;
+  const admin = !!(s && s.admin);
+  const owner = !!(s && s.steam_id === r.uploader_id);
+  const logo = `<img src="${h(u("/static/img/logo.jpg"))}" alt="" width="40" height="40">`;
+  let form = "";
+  if (admin) {
+    form = `<details${review ? "" : ask ? " open" : ""}><summary>${review ? "Edit the take" : "Write Bikerush's take"}</summary><form method="post" action="${h(u(`/r/${rid}/review`))}" class="stack">`
+      + `<input type="hidden" name="csrf" value="${h(s.csrf)}"><label>What decided the game. Times like 7:58 become links to that moment.`
+      + `<textarea name="body" maxlength="6000">${h(review ? review.body : "")}</textarea></label><button type="submit">Save</button>${
+        review ? '<span class="mute small"> Save it empty to remove the take.</span>' : ""}</form></details>`;
+  }
+  if (review) {
+    return `<section class="take" id="take"><div class="hd">${logo}<div><h2>BIKERUSH'S TAKE</h2><span>Reviewed ${h(ago(review.updated))}</span></div></div>`
+      + `<div class="text">${renderComment(review.body, duration)}</div>${form}</section>`;
+  }
+  if (admin) {
+    const who = ask ? `<p class="mute small">Review requested by ${h(ask.name || "the uploader")}, ${h(ago(ask.created))}.</p>` : "";
+    return `<section class="take" id="take"><div class="hd">${logo}<div><h2>BIKERUSH'S TAKE</h2><span>Not reviewed yet</span></div></div>${who}${form}</section>`;
+  }
+  if (owner) {
+    const inner = ask
+      ? `<p class="mute small">You asked for a review ${h(ago(ask.created))}. Bikerush's notes will show up here.</p>`
+      : `<form method="post" action="${h(u(`/r/${rid}/ask`))}"><input type="hidden" name="csrf" value="${h(s.csrf)}"><button type="submit" class="bbtn" style="width:100%">`
+        + "Ask Bikerush to review this game</button></form><p class=\"mute small\">From £15. He replies with times and a price first; nothing is paid until you agree.</p>";
+    return `<section class="take" id="take"><div class="hd">${logo}<div><h2>BIKERUSH'S TAKE</h2><span>Get this game reviewed</span></div></div>${inner}</section>`;
+  }
+  return `<p style="margin:0 0 22px"><a class="bline" href="${h(u("/corner#coaching"))}">Want your own games reviewed by Bikerush? From £15</a></p>`;
+}
+
+function commentsHtml(C, r, comments, s, duration) {
+  const live = comments.filter((c) => !c.deleted);
+  const tops = comments.filter((c) => !c.parent_id);
+  const kids = new Map();
+  for (const c of comments) if (c.parent_id) teamsFirst(kids, c.parent_id, () => []).push(c);
+  const replyTo = C.q("reply");
+  const form = (parent = null) => {
+    if (!s) return `<p class="signin"><a href="${h(u("/login?next=" + quote(u("/r/" + r.id))))}">Sign in through Steam</a> to join the discussion.</p>`;
+    const id = parent ? `reply${parent}` : "say";
+    return `<form class="say" method="post" action="${h(u(`/r/${r.id}/comment`))}"><input type="hidden" name="csrf" value="${h(s.csrf)}">${
+      parent ? `<input type="hidden" name="parent" value="${parent}">` : ""}<label class="vh" for="${id}">Comment</label><textarea id="${id}" name="body" rows="${parent ? 2 : 4}" maxlength="2000" required `
+      + `placeholder="${parent ? "Reply" : "What happened in this game?"}"></textarea><div class="row"><span class="help">Type a time like 12:40 to point at a moment. `
+      + `**bold**, &gt; quote.</span><button type="submit">${parent ? "Reply" : "Post"}</button></div></form>`;
+  };
+  const one = (c, nested = false) => {
+    let inner, meta;
+    if (c.deleted) {
+      inner = '<p class="gone">Comment deleted.</p>';
+      meta = "";
+    } else {
+      const canDel = s && (s.steam_id === c.steam_id || s.admin);
+      const acts = [];
+      if (s && !nested) acts.push(`<a href="?reply=${c.id}#c${c.id}" data-reply="${c.id}">Reply</a>`);
+      if (canDel) acts.push(`<form method="post" action="${h(u(`/c/${c.id}/delete`))}" data-confirm="Delete this comment?"><input type="hidden" name="csrf" value="${h(s.csrf)}"><button type="submit" class="link">Delete</button></form>`);
+      meta = `<header>${c.avatar ? `<img src="${h(c.avatar)}" alt="" width="32" height="32" loading="lazy">` : '<span class="noav"></span>'}<a class="name" href="https://steamcommunity.com/profiles/${h(c.steam_id)}" rel="nofollow noopener" target="_blank">${h(c.name)}</a>`
+        + `<a class="when" href="#c${c.id}"><time datetime="${iso(c.created)}">${h(ago(c.created))}</time></a>${acts.length ? `<span class="acts">${acts.join("")}</span>` : ""}</header>`;
+      inner = `<div class="text">${renderComment(c.body, duration)}</div>`;
+    }
+    let sub = "";
+    if (!nested) {
+      const ks = kids.get(c.id) || [];
+      const rf = s && replyTo === String(c.id) ? form(c.id) : "";
+      if (ks.length || rf) sub = `<div class="replies">${ks.map((k) => one(k, true)).join("")}${rf}</div>`;
+    }
+    if (c.deleted && !sub) return "";
+    return `<article class="c" id="c${c.id}">${meta}${inner}${sub}</article>`;
+  };
+  const thread = tops.map((c) => one(c)).join("");
+  return `<section class="talk" id="talk"><h2>Discussion <span class="n">${live.length}</span></h2>${form()}<div class="thread">${thread}</div>${thread ? "" : '<p class="mute">No comments yet.</p>'}</section>`
+    + `<template id="replyform">${s ? form(0) : ""}</template>`;
+}
+
+async function replay(C, rid) {
+  const r = await loadReplay(C, rid);
+  if (!r) return C.notFound("Replay not found");
+  const meta = expandLite(JSON.parse(r.lite));
+  const s = await C.session();
+  const db = C.db;
+  const [nv, ladderR, commentsR, reviewR, askR] = await Promise.all([
+    newest(db),
+    r.match_id ? db.prepare("select * from match_players where match_id=? order by slot").bind(r.match_id).all() : { results: [] },
+    db.prepare("select c.*, u.name, u.avatar from comments c join users u on u.steam_id=c.steam_id where c.replay_id=? order by c.created").bind(rid).all(),
+    db.prepare("select * from reviews where replay_id=?").bind(rid).first(),
+    db.prepare("select q.*, u.name from review_requests q left join users u on u.steam_id=q.steam_id where q.replay_id=?").bind(rid).first(),
+  ]);
+  const ladder = ladderR.results, comments = commentsR.results;
+  const players = meta.players;
+  for (const p of players) p.won = r.winner_team === null ? null : p.team === r.winner_team;
+  const old = r.version !== nv;
+  const facts = [["Length", mmss(r.duration)]];
+  const res = meta.result;
+  if (r.winner_team !== null) {
+    const loser = players.find((p) => p.slot === (res || {}).loser_slot);
+    let txt = h(players.filter((p) => p.won).map((p) => p.name).join(" & ")) + " won";
+    if (loser) txt += `<span class="sub">${h(loser.name)} surrendered at ${mmss(((res || {}).tick || 0) / TPS)}</span>`;
+    facts.push(["Result", `<span class="spoil">${txt}</span>`]);
+  } else facts.push(["Result", '<span class="mute">Not recorded</span><span class="sub">Only surrenders are in the replay</span>']);
+  facts.push(["Patch", h(verShort(r.version)) + (old ? '<span class="sub warn">Older than the newest patch. Will probably desync.</span>' : "")]);
+  facts.push(["Played", `<time datetime="${iso(r.played)}">${h(dayMonYearTime(r.played))}</time>`]);
+  const needs = [];
+  if (r.balance) needs.push("Dow4Balance" + (r.balance !== "yes" ? " #" + r.balance : ""));
+  if (r.spectator) needs.push("Dow4Observer");
+  facts.push(["Needs", needs.length ? h(needs.join(", ")) : "Dow4Replays or Dow4Observer"]);
+  if (ladder.length) {
+    const lines = ladder.map((x) => {
+      if (x.rating_after !== null && x.rating_before !== null) {
+        const d = Math.trunc(x.rating_after - x.rating_before);
+        return `${h(x.name)} ${Math.trunc(x.rating_after)}<span class="sub">${d >= 0 ? "+" : ""}${d} after this game</span>`;
+      }
+      return `${h(x.name)}<span class="sub">${h(x.result)}</span>`;
+    });
+    facts.splice(1, 0, ["Ranked match", lines.map((l) => `<span class="rk">${l}</span>`).join("")]);
+  }
+  if (meta.spectators.length) facts.push(["Spectating", h(meta.spectators.map((p) => p.name).join(", "))]);
+  const up = r.uploader_name || (r.source !== "upload" ? "Ranked match import" : "Unknown");
+  facts.push(["Uploaded", `${h(up)}<span class="sub">${h(ago(r.uploaded))}</span>`]);
+  const dl = `<a class="btn" href="${h(u(`/r/${rid}/download`))}">Download replay</a><span class="dlmeta">${f1(r.size / 1048576)} MB, ${r.downloads} download${r.downloads === 1 ? "" : "s"}</span>`;
+  const owner = s && (s.steam_id === r.uploader_id || s.admin);
+  let tools = "";
+  if (owner) {
+    tools = `<details class="owner"><summary>Edit</summary><form method="post" action="${h(u(`/r/${rid}/edit`))}" class="stack">`
+      + `<input type="hidden" name="csrf" value="${h(s.csrf)}"><label>Note<input name="title" maxlength="100" value="${h(r.title)}"></label>`
+      + `<label>Dow4Balance hash<input name="balance" maxlength="12" value="${h(r.balance === "yes" ? "" : r.balance)}" placeholder="blank if unmodded"></label>`
+      + `<label class="check"><input type="checkbox" name="spectator" value="1"${r.spectator ? " checked" : ""}> Needs Dow4Observer</label>`
+      + '<button type="submit">Save</button></form>'
+      + `<form method="post" action="${h(u(`/r/${rid}/delete`))}" class="del" data-confirm="Delete this replay and its comments?">`
+      + `<input type="hidden" name="csrf" value="${h(s.csrf)}"><button type="submit" class="danger">Delete replay</button></form></details>`;
+  }
+  const sides = players.map((p) => `<div class="side ${h(p.faction)}${p.won ? " won" : ""}"><div class="who">${fac(p.faction)}<a href="${h(u("/p/" + quote(nameKey(p.name))))}">${h(p.name)}</a></div><div class="what">${
+    h(FACTIONS[p.faction] || "")}${p.commander ? ", " + h(commanderName(p.commander)) : ""}</div>${p.won ? '<span class="flag spoil">Won</span>' : ""}</div>`);
+  const spoiler = r.winner_team !== null ? '<button type="button" class="link spoilbtn" data-spoil hidden>Hide results</button>' : "";
+  const head = `<div class="matchhead"><div class="titles"><h1>${h(r.map)}</h1>${r.title ? `<p class="note">${h(r.title)}</p>` : ""}<div class="sides">${sides.join('<span class="vs">vs</span>')}</div></div>`
+    + `<div class="actions">${dl}${spoiler}${tools}</div></div>`;
+  const tapeData = {
+    duration: r.duration,
+    players: players.map((p) => ({ name: p.name, faction: p.faction, events: p.events.map((e) => [e[0] / TPS, e[1], display(e[2])]) })),
+    result: res,
+  };
+  const tape = '<figure class="tape" id="tape"><figcaption><span>Squads on the field</span>'
+    + '<span class="hint">Built minus lost. Click the chart to mention that moment in a comment.</span></figcaption>'
+    + '<div class="fig" id="tapefig"></div><div class="legend"><span><i class="k unit"></i>squad ready</span>'
+    + '<span><i class="k research"></i>research done</span><span><i class="k strat"></i>stratagem</span>'
+    + '<span><i class="k lost"></i>squad lost</span><span><i class="k cap"></i>point taken</span></div>'
+    + `<script type="application/json" id="tapedata">${jsonScript(tapeData)}</script></figure>`;
+  const factrows = facts.map(([k, v]) => `<div><dt>${h(k)}</dt><dd>${v}</dd></div>`).join("");
+  const statRows = players.map((p) => `<tr${p.won ? ' class="won"' : ""}><td>${fac(p.faction)}${h(p.name)}</td><td class="num">${pyFloat(p.opm)}</td><td class="num">${p.units}</td><td class="num">${p.lost}</td>`
+    + `<td class="num">${p.research}</td><td class="num">${p.strats}</td><td class="num">${p.req}</td><td class="num">${p.power}</td></tr>`).join("");
+  const board = '<div class="scroll"><table class="ledger board"><thead><tr><th>Player</th><th class="num" title="Orders per minute, '
+    + 'not counting selection or camera">Orders/min</th><th class="num">Squads</th><th class="num">Lost</th>'
+    + '<th class="num">Research</th><th class="num">Stratagems</th><th class="num" title="Requisition points taken">Req. points</th>'
+    + `<th class="num" title="Power nodes taken">Power</th></tr></thead><tbody>${statRows}</tbody></table></div>`;
+  const kinds = { unit: "", research: "Research", strat: "Stratagem" };
+  const cols = players.map((p) => {
+    const lis = p.events.filter((e) => e[1] in kinds).map((e) => `<li data-t="${Math.floor(e[0] / TPS)}"><time>${mmss(Math.floor(e[0] / TPS))}</time><span class="${e[1]}">${h(display(e[2]))}</span>${kinds[e[1]] ? `<em>${kinds[e[1]]}</em>` : ""}</li>`).join("");
+    return `<div class="bo ${h(p.faction)}"><h3>${fac(p.faction)}${h(p.name)}</h3>${lis ? `<ol>${lis}</ol>` : '<p class="mute">No build events. AI players and spectators send none.</p>'}</div>`;
+  });
+  const bo = `<section class="orders"><h2>Build orders</h2><div class="bocols n${cols.length}">${cols.join("")}</div></section>`;
+  const live = `<div id="perfsec" data-rid="${h(rid)}"></div><div id="tradesec" data-rid="${h(rid)}"></div>`;
+  const body = `${head}<div class="matchgrid"><div class="main">${tape}${board}</div><dl class="facts">${factrows}</dl></div>${takeHtml(r, reviewR, askR, s, meta.duration)}${live}${bo}${commentsHtml(C, r, comments, s, meta.duration)}`;
+  const vs = players.map((p) => `${p.name} (${FACTIONS[p.faction] || "?"})`).join(" vs ");
+  const desc = `${vs || "Replay"} on ${r.map}, ${mmss(r.duration)}, patch ${verShort(r.version)}. Build orders, army chart${meta.killlog ? ", trades" : ""} and discussion.`;
+  const names = players.map((p) => p.name).join(" vs ") || "replay";
+  return C.page(`${r.map}, ${names}`, body, { wide: true, og: { title: `${r.map}: ${names}`, description: desc } });
+}
+
+async function corner(C) {
+  const s = await C.session();
+  const admin = !!(s && s.admin);
+  const db = C.db;
+  const revs = (await db.prepare("select v.replay_id, v.updated, v.body, r.map from reviews v join replays r on r.id=v.replay_id order by v.updated desc limit 20").all()).results;
+  const queue = admin ? (await db.prepare("select q.replay_id, q.created, u.name, r.map from review_requests q join replays r on r.id=q.replay_id left join users u on u.steam_id=q.steam_id where q.done=0 order by q.created").all()).results : [];
+  const inq = admin ? (await db.prepare("select * from inquiries where handled=0 order by created desc limit 50").all()).results : [];
+  const players = await fetchPlayers(db, [...new Set([...revs.map((x) => x.replay_id), ...queue.map((x) => x.replay_id)])]);
+  const flash = C.q("sent") ? "<p class=\"flash\">Thanks. Your inquiry was sent, and Bikerush will reply by email with the times he's free.</p>" : "";
+  let adminbox = "";
+  if (admin) {
+    const qi = queue.map((x) => `<li><a href="${h(u("/r/" + x.replay_id))}#take"><b>${h((players.get(x.replay_id) || []).map((p) => p.name).join(" v "))}</b> on ${h(x.map)}</a> <span class="mute small">asked by ${h(x.name || "?")}, ${h(ago(x.created))}</span></li>`).join("") || '<li class="mute">No open requests.</li>';
+    const ii = inq.map((x) => `<li><b>${h(x.name)}</b> <span class="mute small">${h(x.session)} · ${h(ago(x.created))}</span><br><span class="small">${h(x.email)}${x.discord ? " · Discord " + h(x.discord) : ""}${x.times ? " · " + h(x.times) : ""}</span><br><span class="small mute">${h(x.about || "")}</span>`
+      + `<form method="post" action="${h(u(`/corner/inquiry/${x.id}/done`))}" style="margin-top:6px"><input type="hidden" name="csrf" value="${h(s.csrf)}"><button type="submit">Mark handled</button></form></li>`).join("") || '<li class="mute">No new inquiries.</li>';
+    adminbox = `<section class="csec" style="border-top:2px solid var(--br)"><div class="cgrid"><div><h2>Review requests</h2><ul class="queue2">${qi}</ul></div>`
+      + `<div><h2>Coaching inquiries</h2><ul class="queue2">${ii}</ul></div></div><p class="mute small">Only admins see this box.</p></section>`;
+  }
+  const li = ([a, b, c]) => `<li><span class="row"><b>${h(a)}</b><i></i><span>${h(b)}</span></span><span class="d">${h(c)}</span></li>`;
+  const rl = revs.map((x) => {
+    const ps = players.get(x.replay_id) || [];
+    return `<a href="${h(u("/r/" + x.replay_id))}#take"><b>${h(ps.map((p) => p.name).join(" v "))} <span>· ${h(ps.map((p) => FACTIONS[p.faction] || "?").join(" v "))}</span></b><em>${h(x.map)}</em><small>${h(ago(x.updated))}</small></a>`;
+  }).join("") || '<p class="mute">No reviews yet.</p>';
+  const thumb = (vid) => h(u(`/static/img/yt-${vid.toLowerCase().replace(/_/g, "-")}.jpg`));
+  const big = VIDEOS[0];
+  const vlist = VIDEOS.slice(1).map(([v, k, t]) => `<a href="https://www.youtube.com/watch?v=${v}"><img src="${thumb(v)}" alt=""><span><span class="k2">${h(k)}</span>${h(t)}</span></a>`).join("");
+  const opts = [...RATES, ...EXTRAS].map(([a, b]) => `<option>${h(a + ", " + b)}</option>`).join("");
+  const body = `<div class="cornerpage">${flash}
+<div class="ban"><img src="${h(u("/static/img/banner.jpg"))}" alt="Bikerushownz banner: Twitch BikeRush, YouTube Bikerushownz"></div>
+<div class="ctop"><div class="intro"><h1><img src="${h(u("/static/img/logo.jpg"))}" alt="" width="60" height="60">Bikerush's corner</h1>
+<p>Games I've reviewed, my videos, and coaching. Upload a game and press "Ask Bikerush to review this" on its page, or book a session and we go through your games on a call.</p>
+<p>I made my name in competitive Command &amp; Conquer and reached the last eight of the $75,000 Grey Goo finals at PAX South in 2016. Now I play Dawn of War IV ranked and stream it. I run every session myself.</p>
+<div class="links"><a href="https://www.twitch.tv/bikerush">Twitch</a><a href="https://www.youtube.com/@BikeRush">YouTube, 15.1k</a><a href="#">Discord</a></div></div>
+<div class="cbox" id="coaching"><h2>Coaching</h2><p>One-to-one on a call. Nothing is paid until we've agreed a time, then by PayPal.</p><ul class="menu">${RATES.map(li).join("")}</ul><a class="bbtn" href="#inquiry">Send an inquiry</a></div></div>
+${adminbox}
+<section class="csec"><h2>Reviewed games</h2><p class="lede">Replays from this site with my notes at the moments that decided them.</p><div class="rlist">${rl}</div></section>
+<section class="csec"><div class="vids"><a class="big" href="https://www.youtube.com/watch?v=${big[0]}"><img src="${thumb(big[0])}" alt=""><span class="k" style="color:#7BD83B">${h(big[1])}</span><strong>${h(big[2])}</strong></a><div class="list"><h2>Videos</h2>${vlist}</div></div></section>
+<section class="csec"><h2>Smaller things</h2><p class="lede">No full session needed. Same deal: ask first, pay once I've said yes.</p><ul class="menu cgrid">${EXTRAS.map(li).join("")}</ul></section>
+<section class="csec" id="inquiry"><h2>Send an inquiry</h2><p class="lede">It comes straight to me, and I reply by email with the times I'm free. Please don't include passwords or card details.</p>
+<form class="inq" method="post" action="${h(u("/corner/inquiry"))}">
+<label>Name or in-game name<input type="text" name="name" maxlength="80" required></label>
+<label>Email<input type="email" name="email" maxlength="160" required></label>
+<label>Session<select name="session">${opts}</select></label>
+<label>Discord username (optional)<input type="text" name="discord" maxlength="60"></label>
+<label class="full">When you're free, and your time zone<input type="text" name="times" maxlength="200"></label>
+<label class="full">Faction, rank and what you want to work on. Paste a replay link from this site if you have one.<textarea name="about" rows="4" maxlength="2000"></textarea></label>
+<label class="hp" aria-hidden="true">Leave this empty<input type="text" name="website" tabindex="-1" autocomplete="off"></label>
+<label class="check full"><input type="checkbox" name="adult" value="1" required> I'm 18 or over, or my parent or guardian is booking for me.</label>
+<div class="full"><button type="submit">Send inquiry</button></div>
+</form></section></div>`;
+  return C.page("Bikerush's corner, DoW4 Central", body, { wide: true, og: { title: "Bikerush's corner", description: "Dawn of War IV coaching, replay reviews and videos from Bikerush." } });
+}
+
+async function inquiry(C) {
+  const f = await C.form();
+  if (f === null) return C.text(413, "form too large");
+  if (f.website) return C.redirect(u("/corner?sent=1#inquiry"));
+  const name = (f.name || "").trim().slice(0, 80), email = (f.email || "").trim().slice(0, 160);
+  if (!name || !email.includes("@") || !f.adult) return C.text(400, "Fill in your name, a valid email, and tick the age box.");
+  if (!(await C.rate("inquiry", C.ip(), 5, 3600))) return C.text(429, "Too many inquiries from here. Try again later.");
+  const s = await C.session();
+  await C.db.prepare("insert into inquiries(steam_id, name, email, session, discord, times, about, created) values(?,?,?,?,?,?,?,?)")
+    .bind(s ? s.steam_id : null, name, email, (f.session || "").slice(0, 80), (f.discord || "").trim().slice(0, 60), (f.times || "").trim().slice(0, 200), (f.about || "").trim().slice(0, 2000), now()).run();
+  return C.redirect(u("/corner?sent=1#inquiry"));
+}
+
+function guide(C) {
+  const up = h(u("/upload"));
+  const body = `<div class="head"><h1>Uploading replays from Windows</h1><p class="lede">From a finished match to a shareable link in about two minutes. The game does not keep replay files by itself, so the first step is a small mod that saves them.</p><a class="btn" href="${up}">Go to upload</a></div>
+<nav class="toc" aria-label="On this page"><a href="#install">1. Install the mod</a><a href="#play">2. Play a match</a><a href="#find">3. Find the file</a><a href="#signin">4. Sign in</a><a href="#upload">5. Upload</a><a href="#watch">Watching a replay</a><a href="#trouble">If something goes wrong</a></nav>
+<section class="guide">
+<h2 id="install"><span>1</span>Install Dow4Replays</h2>
+<p>Dow4Replays saves every match you play or watch. Dow4Observer does the same and adds the observer bar and spectator slot; either one works.</p>
+<p><b>Easiest on Windows:</b> run the <a href="${INSTALLER}">installer</a>, open <b>DoW4 Mod Manager</b> from your desktop and pick <b>Replays</b>. The manager keeps the mod up to date, and its <b>MY REPLAYS</b> button opens the folder you upload from (step 3). Windows may warn that the installer is unsigned: <b>More info</b>, then <b>Run anyway</b>.</p>
+<p>By hand instead (also Linux and Steam Deck), get the zip from the <a href="${MODS}">mods page</a>:</p>
+<ol class="steps">
+<li>In Steam, right-click <b>Dawn of War IV</b>, then <b>Manage</b>, then <b>Browse local files</b>.</li>
+<li>Open folders until you see <code>DawnOfWar4.exe</code>. It is usually one more <code>DawnOfWar4</code> folder down.</li>
+<li>Extract everything in the zip next to <code>DawnOfWar4.exe</code>. Say yes if Windows asks to merge folders.</li>
+<li>Check that <code>winhttp.dll</code> and the <code>BepInEx</code> folder now sit right beside <code>DawnOfWar4.exe</code>.</li>
+<li>Start the game. The first start takes 1 to 5 minutes longer while the mod loader sets itself up; later starts are normal.</li>
+</ol>
+<p class="tip">Not the same folder as <code>Documents\\DawnOfWar4</code>. That one holds your settings and, later, your replays. The mod goes into the game's install folder.</p>
+
+<h2 id="play"><span>2</span>Play a match</h2>
+<p>Play as usual. When the match ends the replay is saved on its own, named after the date, time and map, for example <code>2026-12-07_12-38_BarrenFrontline.replay</code>.</p>
+<p>To save a match by hand, press <kbd>F10</kbd> in game and choose <b>Save current/last match</b>.</p>
+<p>From version 0.5 the mod also writes a <b>kill log</b> into the replay: which squad killed which models. The replay page then shows value killed and lost, trade ratios and what each squad killed. For an older replay, watch it through the <kbd>F10</kbd> browser and upload it again; the page updates with the part you watched.</p>
+
+<h2 id="find"><span>3</span>Find the replay file</h2>
+<p>With the mod manager: click <b>MY REPLAYS</b> at the bottom. It also finds a Documents folder that OneDrive has moved. Without it:</p>
+<ol class="steps">
+<li>Press <kbd>Win</kbd> + <kbd>R</kbd>.</li>
+<li>Paste <code>%USERPROFILE%\\Documents\\DawnOfWar4\\Replays</code> and press <kbd>Enter</kbd>.</li>
+<li>File Explorer opens on your replays, newest at the bottom. Click the <b>Date modified</b> column header to put the newest at the top.</li>
+</ol>
+<p class="tip">If Windows says the folder does not exist and you use OneDrive, your Documents folder has probably moved. Try <code>%OneDrive%\\Documents\\DawnOfWar4\\Replays</code> instead.</p>
+<p>The <kbd>F10</kbd> menu in game lists the same files, if you want to check which one is which first.</p>
+
+<h2 id="signin"><span>4</span>Sign in through Steam</h2>
+<ol class="steps">
+<li>Click <b>Sign in through Steam</b> at the top right of this site.</li>
+<li>You land on Steam's own page at <code>steamcommunity.com</code>. Sign in there, or click <b>Sign In</b> if you are already logged in.</li>
+<li>Steam sends you back here. The site only receives your Steam ID, public name and avatar, never your password.</li>
+</ol>
+
+<h2 id="upload"><span>5</span>Upload</h2>
+<ol class="steps">
+<li>Open the <a href="${up}">Upload</a> page.</li>
+<li>Drag one or more <code>.replay</code> files from File Explorer onto the box. Or click the box, paste the folder path from step 3 into the address bar of the window that opens, and pick the files.</li>
+<li>Optional: write a short note, such as "Close game, Necron rush".</li>
+<li>Tick <b>Played with Dow4Balance</b> if the match used the balance mod, and type the hash shown in the corner of the screen. Tick <b>Needs Dow4Observer</b> if someone sat in the spectator slot.</li>
+<li>Click <b>Upload</b>. Each file shows its result in the list below; click it to open the replay page.</li>
+</ol>
+<p>Copy the address of the replay page to share it. That page shows the build orders, an army chart and comments. Click any moment on the chart to add its time to your comment.</p>
+
+<h2 id="watch">Watching someone else's replay</h2>
+<ol class="steps">
+<li>On the replay page, click <b>Download replay</b>.</li>
+<li>Move the file into <code>Documents\\DawnOfWar4\\Replays</code>, the folder from step 3.</li>
+<li>In game, press <kbd>F10</kbd> and pick it from the list.</li>
+</ol>
+<p class="tip">You need the same game patch the replay was recorded on, plus Dow4Balance or Dow4Observer if the replay page says so under <b>Needs</b>.</p>
+
+<h2 id="trouble">If something goes wrong</h2>
+<dl class="faq">
+<dt>The Replays folder does not exist</dt><dd>The mod has not loaded. Check that <code>winhttp.dll</code> sits next to <code>DawnOfWar4.exe</code>, not inside a subfolder, then start the game and finish one match.</dd>
+<dt>Pressing F10 does nothing</dt><dd>Same cause: the mod is not loaded. Some antivirus programs remove <code>winhttp.dll</code>; extract the zip again and allow the file.</dd>
+<dt>"Already uploaded, open it"</dt><dd>Someone, maybe your opponent, uploaded the same match first. Click the line to open its page; nothing is lost.</dd>
+<dt>"Not a Dawn of War IV replay"</dt><dd>Files in <code>Savegames</code> are campaign saves, not replays. Only <code>.replay</code> files from the <code>Replays</code> folder work.</dd>
+<dt>The file is over 20 MB</dt><dd>Very long matches can pass the limit. Post the file somewhere else and link it in a comment on another replay.</dd>
+<dt>A downloaded replay will not play</dt><dd>It was recorded on another patch, or needs a mod you do not have. Check <b>Needs</b> on its page.</dd>
+</dl>
+</section>`;
+  return C.page("Uploading replays from Windows", body);
+}
+
+async function uploadPage(C) {
+  const s = await C.session();
+  if (!s) {
+    const body = `<div class="head"><h1>Upload replays</h1><p class="lede">Uploading needs a Steam sign-in, so every replay and comment has a name on it. New here? Read the <a href="${h(u("/guide"))}">Windows guide</a>.</p><a class="btn" href="${h(u("/login?next=" + u("/upload")))}">Sign in through Steam</a></div>`;
+    return C.page("Upload replays", body);
+  }
+  const body = `<div class="head"><h1>Upload replays</h1><p class="lede">Drop one or more <code>.replay</code> files. They are read in your browser as they upload: players, factions, length, build orders.</p></div>
+<div class="uploader" data-csrf="${h(s.csrf)}" data-endpoint="${h(u("/api/upload"))}">
+<div class="drop" id="drop" tabindex="0" role="button"><b>Drop replay files here</b><span>or click to choose. Your replays are in <code>Documents\\DawnOfWar4\\Replays</code>. <a href="${h(u("/guide"))}">Step-by-step guide</a></span></div>
+<input type="file" id="file" accept=".replay" multiple hidden>
+<div class="opts">
+<label>Note, optional<input type="text" id="title" maxlength="100" placeholder="Close game, Necron rush"></label>
+<label class="check"><input type="checkbox" id="balance"> Played with Dow4Balance</label>
+<label id="hashwrap" hidden>Balance hash from the corner of the screen<input type="text" id="hash" maxlength="12" placeholder="e049995d"></label>
+<label class="check"><input type="checkbox" id="spectator"> Needs Dow4Observer (someone spectated)</label>
+</div>
+<button class="btn" id="go" disabled>Upload</button>
+<ol class="queue" id="queue" aria-live="polite"></ol>
+</div>
+<p class="mute small">Limit 20 MB per file. A file that is already on the site links to the existing page.</p>`;
+  return C.page("Upload replays", body);
+}
+
+async function me(C) {
+  const s = await C.session();
+  if (!s) return C.redirect(u("/login?next=" + u("/me")));
+  const rows = (await C.db.prepare("select * from replays where uploader_id=? order by uploaded desc").bind(s.steam_id).all()).results;
+  const ids = rows.map((r) => r.id);
+  const [players, cc, nv] = await Promise.all([fetchPlayers(C.db, ids), commentCounts(C.db, ids), newest(C.db)]);
+  const body = `<div class="head"><h1>${h(s.name)}</h1><p class="lede">Signed in through Steam as ${h(s.steam_id)}${s.admin ? ", admin" : ""}.</p></div>`
+    + `<div class="acct"><form method="post" action="${h(u("/me/refresh"))}"><input type="hidden" name="csrf" value="${h(s.csrf)}"><button>Update name and picture from Steam</button></form>`
+    + `<form method="post" action="${h(u("/logout"))}"><input type="hidden" name="csrf" value="${h(s.csrf)}"><button>Sign out</button></form></div>`
+    + `<p><a class="btn" href="${h(u("/u/" + s.steam_id))}">Open your playstyle profile</a></p><h2>Your uploads</h2>${replayTable(rows, players, cc, nv, "You haven't uploaded anything yet.")}`;
+  return C.page("Your account", body);
+}
+
+async function login(C) {
+  if (!(await C.rate("login", C.ip(), 30, 600))) return C.text(429, "Too many sign-in attempts, wait a few minutes.");
+  let nxt = C.q("next", u("/"));
+  if (!nxt.startsWith("/") || nxt.startsWith("//") || nxt.startsWith("/login") || nxt.startsWith("/auth")) nxt = u("/");
+  const state = token(16);
+  const ret = C.site + "/auth/steam?" + new URLSearchParams({ state }).toString();
+  const params = new URLSearchParams({
+    "openid.ns": "http://specs.openid.net/auth/2.0", "openid.mode": "checkid_setup",
+    "openid.return_to": ret, "openid.realm": C.site + "/",
+    "openid.identity": "http://specs.openid.net/auth/2.0/identifier_select",
+    "openid.claimed_id": "http://specs.openid.net/auth/2.0/identifier_select",
+  });
+  return C.redirect(STEAM_OPENID + "?" + params.toString(), [C.cookie(STATE_COOKIE, encodeURIComponent(state + "|" + nxt), 900)]);
+}
+
+async function auth(C) {
+  const q = Object.fromEntries(C.url.searchParams);
+  const raw = decodeURIComponent(C.cookies()[STATE_COOKIE] || "");
+  const i = raw.indexOf("|");
+  const state = i >= 0 ? raw.slice(0, i) : raw;
+  let nxt = i >= 0 ? raw.slice(i + 1) : "";
+  if (!state || !safeEq(state, q.state)) {
+    return C.page("Sign-in failed", `<h1>Sign-in failed</h1><p>The sign-in took too long or came from another tab. <a href="${h(u("/login"))}">Try again</a>.</p>`, { code: 400 });
+  }
+  const sid = await steamVerify(C, q);
+  if (!sid) return C.page("Sign-in failed", `<h1>Sign-in failed</h1><p>Steam did not confirm the sign-in. <a href="${h(u("/login"))}">Try again</a>.</p>`, { code: 400 });
+  const [name, avatar] = await steamProfile(sid);
+  const t = now();
+  const tok = token(32);
+  const ex = await C.db.prepare("select * from users where steam_id=?").bind(sid).first();
+  if (ex && ex.banned) return C.page("Sign-in refused", "<h1>This account can't sign in here.</h1>", { code: 403 });
+  const stmts = [];
+  if (ex) stmts.push(C.db.prepare("update users set last_login=?, name=coalesce(?,name), avatar=coalesce(?,avatar) where steam_id=?").bind(t, name, avatar, sid));
+  else stmts.push(C.db.prepare("insert into users(steam_id,name,avatar,created,last_login) values(?,?,?,?,?)").bind(sid, name || "Steam user " + sid.slice(-4), avatar, t, t));
+  stmts.push(C.db.prepare("delete from sessions where expires<?").bind(t));
+  stmts.push(C.db.prepare("insert into sessions(token_hash,steam_id,csrf,created,expires) values(?,?,?,?,?)").bind(await sha(tok), sid, token(18), t, t + SESSION_SECONDS));
+  await C.db.batch(stmts);
+  if (!nxt.startsWith("/") || nxt.startsWith("//")) nxt = u("/");
+  return C.redirect(nxt, [C.cookie(COOKIE, tok, SESSION_SECONDS), C.cookie(STATE_COOKIE, "", 0)]);
+}
+
+async function download(C, rid) {
+  const r = await loadReplay(C, rid);
+  if (!r) return C.notFound("Replay not found");
+  const file = await C.env.FILES.get("file:" + rid, "stream");
+  if (!file) return C.notFound("Replay file missing");
+  if (C.req.method === "GET") await C.db.prepare("update replays set downloads=downloads+1 where id=?").bind(rid).run();
+  const name = `${ymd(r.played)}_${r.map.replace(/[^A-Za-z0-9]/g, "") || "replay"}_${rid}.replay`;
+  return C.send(200, file, "application/octet-stream", { "Content-Disposition": `attachment; filename="${name}"` });
+}
+
+function claimForm(s, key, action, label) {
+  return `<form class="inline" method="post" action="${h(u(`/p/${quote(key)}/${action}`))}"><input type="hidden" name="csrf" value="${h(s.csrf)}">`
+    + `<button type="submit" class="small">${h(label)}</button></form>`;
+}
+
+function profileShell(C, title, cfg) {
+  const body = `<div id="profile" class="loading"><div class="phead"><div><h1>${h(title)}</h1><p class="lede">Reading games…</p>${cfg.extra}</div></div></div>`
+    + `<script type="application/json" id="profilecfg">${jsonScript(cfg)}</script>`;
+  return C.page(title + " profile", body, { wide: true });
+}
+
+async function player(C, key) {
+  key = nameKey(key);
+  const [hit, claim] = await Promise.all([
+    C.db.prepare("select name from replay_players where name_key=? order by rowid desc limit 1").bind(key).first(),
+    C.db.prepare("select c.*, u.name as uname, u.avatar from player_claims c left join users u on u.steam_id=c.steam_id where c.name_key=?").bind(key).first(),
+  ]);
+  if (!hit) return C.notFound("No replays for that player");
+  const s = await C.session();
+  let extra;
+  if (claim) {
+    extra = `<p class="claim">Claimed by <a href="${h(u("/u/" + claim.steam_id))}">${h(claim.uname || "a Steam user")}</a>.${
+      s && (s.steam_id === claim.steam_id || s.admin) ? claimForm(s, key, "unclaim", "Remove claim") : ""}</p>`;
+  } else if (s) extra = `<p class="claim">Is this you? ${claimForm(s, key, "claim", "This is me")}</p>`;
+  else extra = '<p class="claim mute">If this is you, sign in through Steam and claim the name to build one profile from all your names.</p>';
+  return profileShell(C, hit.name, { title: hit.name, keys: [key], avatar: null, extra });
+}
+
+async function steamUser(C, sid) {
+  const [user, k1, k2] = await Promise.all([
+    C.db.prepare("select * from users where steam_id=?").bind(sid).first(),
+    C.db.prepare("select name_key from player_claims where steam_id=?").bind(sid).all(),
+    C.db.prepare("select distinct name_key from replay_players where steam_id=?").bind(sid).all(),
+  ]);
+  if (!user) return C.notFound("No such profile");
+  const keys = [...new Set([...k1.results, ...k2.results].map((x) => x.name_key))].sort();
+  const s = await C.session();
+  const mine = s && s.steam_id === sid;
+  let extra;
+  if (keys.length) {
+    extra = `<p class="claim">In-game names: ${keys.map((k) => `<a href="${h(u("/p/" + quote(k)))}">${h(k)}</a>`).join(", ")}.${mine ? " Claim more from any player page." : ""}</p>`;
+  } else {
+    extra = `<p class="claim">${mine ? "No in-game names claimed yet. Open your name on any replay and press <b>This is me</b>." : "No in-game names claimed yet."}</p>`;
+  }
+  return profileShell(C, user.name, { title: user.name, keys, avatar: user.avatar, extra });
+}
+
+async function claim(C, key, s, action) {
+  key = nameKey(key);
+  const hit = await C.db.prepare("select name from replay_players where name_key=? limit 1").bind(key).first();
+  if (!hit) return C.notFound("No replays for that player");
+  const cur = await C.db.prepare("select steam_id from player_claims where name_key=?").bind(key).first();
+  if (action === "claim") {
+    if (cur && cur.steam_id !== s.steam_id) return C.text(409, "Someone else already claimed this name. Ask an admin if it is yours.");
+    const n = await C.db.prepare("select count(*) as n from player_claims where steam_id=?").bind(s.steam_id).first();
+    if (n.n >= 10) return C.text(429, "That is enough names for one account.");
+    await C.db.prepare("insert or replace into player_claims(name_key,name,steam_id,created) values(?,?,?,?)").bind(key, hit.name, s.steam_id, now()).run();
+  } else if (cur && (cur.steam_id === s.steam_id || s.admin)) {
+    await C.db.prepare("delete from player_claims where name_key=?").bind(key).run();
+  }
+  return C.redirect(u("/p/" + quote(key)));
+}
+
+async function statsPage(C) {
+  const n = await C.db.prepare("select count(*) as n from replays where duration>=60").first();
+  const body = `<div id="statsroot" class="loading" data-patch="${h(C.q("patch"))}" data-mode="${h(C.q("mode"))}"><div class="stats"><div class="head"><h1>Stats</h1><p class="lede">Reading games…</p></div></div></div>`;
+  return C.page("Stats", body, { wide: true, og: { title: "DoW4 Central: stats", description: `Faction win rates, matchups, openings and units from ${n.n} shared Dawn of War IV games.` } });
+}
+
+async function comment(C, rid, s, f) {
+  let body = (f.body || "").replace(/\r\n/g, "\n").trim();
+  body = Array.from(body.replace(/[\x00-\x08\x0b-\x1f\x7f]/g, "")).slice(0, 2000).join("");
+  if (!body) return C.redirect(u(`/r/${rid}#talk`));
+  if (!(await C.rate("comment", s.steam_id, 6, 60)) || !(await C.rate("comment-day", s.steam_id, 200, 86400))) return C.text(429, "Slow down a little, then post again.");
+  if (!(await C.db.prepare("select 1 as x from replays where id=?").bind(rid).first())) return C.notFound("Replay not found");
+  let pid = null;
+  const parent = f.parent;
+  if (parent && /^\d+$/.test(parent) && parent !== "0") {
+    const row = await C.db.prepare("select id, parent_id from comments where id=? and replay_id=?").bind(Number(parent), rid).first();
+    if (row) pid = row.parent_id || row.id;
+  }
+  TIME_RE.lastIndex = 0;
+  const m = TIME_RE.exec(body);
+  TIME_RE.lastIndex = 0;
+  const gt = m ? Number(m[1]) * 60 + Number(m[2]) : null;
+  const res = await C.db.prepare("insert into comments(replay_id,steam_id,parent_id,body,game_time,created) values(?,?,?,?,?,?)").bind(rid, s.steam_id, pid, body, gt, now()).run();
+  return C.redirect(u(`/r/${rid}#c${res.meta.last_row_id}`));
+}
+
+async function deleteReplay(C, rid) {
+  await C.db.batch([
+    C.db.prepare("delete from replay_players where replay_id=?").bind(rid),
+    C.db.prepare("delete from comments where replay_id=?").bind(rid),
+    C.db.prepare("delete from reviews where replay_id=?").bind(rid),
+    C.db.prepare("delete from review_requests where replay_id=?").bind(rid),
+    C.db.prepare("update matches set replay_id=null where replay_id=?").bind(rid),
+    C.db.prepare("delete from replays where id=?").bind(rid),
+  ]);
+  await Promise.all([C.env.FILES.delete("file:" + rid), C.env.FILES.delete("meta:" + rid)]);
+}
+
+function validLite(l) {
+  return l && typeof l === "object" && l.v === 1 && typeof l.version === "string" && typeof l.scenario === "string" && typeof l.map === "string"
+    && Number.isInteger(l.ticks) && Number.isInteger(l.duration) && Array.isArray(l.players) && l.players.length <= 16 && Array.isArray(l.strings)
+    && typeof l.stream === "string" && /^[0-9a-f]{64}$/.test(l.stream)
+    && l.players.every((p) => p && Number.isInteger(p.slot) && Number.isInteger(p.team) && typeof p.name === "string" && typeof p.faction === "string" && Array.isArray(p.ev));
+}
+
+async function newId(db) {
+  for (;;) {
+    const rid = token(6).replace(/-/g, "x").replace(/_/g, "y");
+    if (!(await db.prepare("select 1 as x from replays where id=?").bind(rid).first())) return rid;
+  }
+}
+
+function playerStmts(db, rid, lite) {
+  return lite.players.map((p) => db.prepare("insert into replay_players(replay_id,slot,team,name,name_key,faction,commander,opm,units,lost,won) values(?,?,?,?,?,?,?,?,?,?,?)")
+    .bind(rid, p.slot, p.team, clean(p.name, 40), nameKey(clean(p.name, 40)), clean(p.faction, 8), clean(p.commander || "", 120), Number(p.opm) || 0,
+      Number(p.units) || 0, Number(p.lost) || 0, p.won === null || p.won === undefined ? null : p.won ? 1 : 0));
+}
+
+async function apiUpload(C) {
+  const s = await C.session();
+  if (!s || !safeEq(C.req.headers.get("X-CSRF"), s.csrf)) return C.send(401, { error: "sign in through Steam first" });
+  const n = Number(C.req.headers.get("Content-Length") || 0);
+  if (n > MAX_BYTES * 2 + 4 * 1024 * 1024) return C.send(413, { error: `replay is bigger than ${MAX_BYTES / 1048576} MB` });
+  if (!(await C.rate("upload", s.steam_id, 40, 3600))) return C.send(429, { error: "too many uploads this hour" });
+  let form;
+  try {
+    form = await C.req.formData();
+  } catch {
+    return C.send(400, { error: "bad upload" });
+  }
+  const file = form.get("file"), metaText = form.get("meta"), liteText = form.get("lite"), sha256 = String(form.get("sha") || "");
+  if (!file || typeof file === "string" || typeof metaText !== "string" || typeof liteText !== "string") return C.send(400, { error: "bad upload" });
+  if (file.size <= 0) return C.send(400, { error: "empty upload" });
+  if (file.size > MAX_BYTES) return C.send(413, { error: `replay is bigger than ${MAX_BYTES / 1048576} MB` });
+  if (liteText.length > 1024 * 1024 || metaText.length > MAX_BYTES) return C.send(413, { error: "replay data too large" });
+  if (!/^[0-9a-f]{64}$/.test(sha256)) return C.send(400, { error: "bad upload" });
+  let lite;
+  try {
+    lite = JSON.parse(liteText);
+  } catch {
+    lite = null;
+  }
+  if (!validLite(lite)) return C.send(400, { error: "not a Dawn of War IV replay" });
+  if (lite.ticks < MIN_TICKS) {
+    return C.send(422, { error: "this replay is empty or under 30 seconds long. That usually means the match never started, or the game closed while it was loading" });
+  }
+  const head = new Uint8Array(await file.slice(0, 64).arrayBuffer());
+  if (String.fromCharCode(...head).trim()[0] !== "{") return C.send(400, { error: "not a Dawn of War IV replay (not JSON)" });
+  const kcover = Number.isInteger(Number(form.get("kcover"))) ? Number(form.get("kcover")) : -1;
+  const db = C.db;
+  const dup = await db.prepare("select id from replays where sha256=?").bind(sha256).first();
+  const url = (id) => C.site + "/r/" + id;
+  if (dup) return C.send(409, { error: "this replay is already on the site", id: dup.id, url: url(dup.id) });
+  const same = await db.prepare("select id, kcover from replays where stream=?").bind(lite.stream).first();
+  const winner = (lite.result || {}).winner_team;
+  const out = { map: lite.map, duration: lite.duration, players: lite.players.map((p) => ({ name: p.name, faction: p.faction })) };
+  if (same) {
+    if (kcover <= (same.kcover ?? -1)) return C.send(409, { error: "this match is already on the site", id: same.id, url: url(same.id) });
+    const rid = same.id;
+    await C.env.FILES.put("file:" + rid, file.stream());
+    await C.env.FILES.put("meta:" + rid, metaText);
+    await db.prepare("update replays set sha256=?, size=?, lite=?, kcover=? where id=?").bind(sha256, file.size, liteText, kcover, rid).run();
+    return C.send(200, { id: rid, updated: true, url: url(rid), ...out });
+  }
+  const total = await db.prepare("select coalesce(sum(size),0) as n from replays").first();
+  if (total.n + file.size > MAX_TOTAL) return C.send(507, { error: "replay storage is full" });
+  const rid = await newId(db);
+  await C.env.FILES.put("file:" + rid, file.stream());
+  await C.env.FILES.put("meta:" + rid, metaText);
+  const t = now();
+  let played = Number(C.q("played", "0")) / 1000;
+  if (!played || !(t - 3 * 365 * 86400 < played && played <= t + 86400)) played = t;
+  let bal = C.q("balance");
+  bal = bal === "yes" ? "yes" : bal.replace(/[^0-9a-fA-F]/g, "").slice(0, 12).toLowerCase();
+  await db.batch([
+    db.prepare("insert into replays(id,sha256,uploader_id,uploaded,played,title,version,scenario,map,duration,single,balance,spectator,size,source,match_id,winner_team,lite,stream,kcover) values(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
+      .bind(rid, sha256, s.steam_id, t, played, clean(C.q("title"), 100), clean(lite.version, 80), clean(lite.scenario, 120), clean(lite.map, 120), lite.duration,
+        lite.single ? 1 : 0, clean(bal, 40), C.q("spectator") === "1" || (lite.spectators || []).length ? 1 : 0, file.size, "upload", null,
+        Number.isInteger(winner) ? winner : null, liteText, lite.stream, kcover),
+    ...playerStmts(db, rid, lite),
+  ]);
+  return C.send(201, { id: rid, updated: false, url: url(rid), ...out });
+}
+
+async function apiList(C) {
+  const text = C.q("q").trim().slice(0, 60);
+  let page = parseInt(C.q("page", "1"), 10), per = parseInt(C.q("per", "200"), 10);
+  if (!(page >= 1)) page = 1;
+  if (!(per >= 1)) per = 200;
+  per = Math.min(200, per);
+  let where = "";
+  const args = [];
+  if (text) {
+    const like = "%" + text.toLowerCase().replace(/%/g, "") + "%";
+    where = " where (lower(r.map) like ? or lower(r.title) like ? or exists(select 1 from replay_players x where x.replay_id=r.id and x.name_key like ?))";
+    args.push(like, like, like);
+  }
+  const [t, rowsR] = await C.db.batch([
+    C.db.prepare("select count(*) as n from replays r" + where).bind(...args),
+    C.db.prepare(`select r.id, r.map, r.duration, r.version, r.played, r.winner_team, r.source, r.title, r.balance, r.spectator from replays r${where} order by r.played desc limit ? offset ?`).bind(...args, per, (page - 1) * per),
+  ]);
+  const rows = rowsR.results;
+  const players = await fetchPlayers(C.db, rows.map((r) => r.id));
+  return C.send(200, {
+    total: t.results[0].n, page, per, replays: rows.map((r) => ({
+      id: r.id, url: C.site + "/r/" + r.id, download: C.site + `/r/${r.id}/download`, map: r.map, duration: r.duration, version: r.version, played: r.played,
+      winner_team: r.winner_team, source: r.source, title: r.title || "", balance: r.balance || "", spectator: !!r.spectator,
+      players: (players.get(r.id) || []).map((p) => ({ name: p.name, faction: p.faction, team: p.team })),
+    })),
+  });
+}
+
+async function apiOne(C, rid) {
+  const r = await C.db.prepare("select id from replays where id=?").bind(rid).first();
+  if (!r) return C.send(404, { error: "not found" });
+  const meta = await C.env.FILES.get("meta:" + rid);
+  if (!meta) return C.send(404, { error: "not found" });
+  return C.send(200, meta, "application/json; charset=utf-8", { "Cache-Control": "public, max-age=60" });
+}
+
+const PART = 200;
+
+async function apiGames(C) {
+  const st = await C.db.prepare("select count(*) as n, coalesce(max(uploaded),0) as m, coalesce(sum(size),0) as s, coalesce(sum(coalesce(winner_team,0)),0) as w from replays").first();
+  const etag = `"g${st.n}-${st.m}-${st.s}-${st.w}"`;
+  const parts = Math.max(1, Math.ceil(st.n / PART));
+  const extra = { ETag: etag, "X-Parts": String(parts), "Cache-Control": "no-cache" };
+  if (C.req.headers.get("If-None-Match") === etag) return C.send(304, null, "application/json", extra);
+  let part = parseInt(C.q("part", "0"), 10);
+  if (!(part >= 0)) part = 0;
+  const r = await C.db.prepare("select json_group_array(json_object('id',id,'played',played,'map',map,'version',version,'winner',winner_team,'duration',duration,'lite',json(lite))) as j "
+    + "from (select * from replays order by uploaded, id limit ? offset ?)").bind(PART, part * PART).first();
+  return C.send(200, r.j, "application/json; charset=utf-8", extra);
+}
+
+async function handleGet(C) {
+  const p = C.path;
+  if (p === "/") return home(C);
+  let m;
+  if ((m = /^\/r\/([A-Za-z0-9]{6,16})$/.exec(p))) return replay(C, m[1]);
+  if ((m = /^\/r\/([A-Za-z0-9]{6,16})\/download$/.exec(p))) return download(C, m[1]);
+  if ((m = /^\/p\/([^/]{1,120})$/.exec(p))) {
+    let key;
+    try {
+      key = decodeURIComponent(m[1]);
+    } catch {
+      return C.notFound();
+    }
+    return player(C, key);
+  }
+  if ((m = /^\/u\/(\d{17})$/.exec(p))) return steamUser(C, m[1]);
+  if (p === "/upload") return uploadPage(C);
+  if (p === "/guide") return guide(C);
+  if (p === "/stats") return statsPage(C);
+  if (p === "/corner") return corner(C);
+  if (p === "/me") return me(C);
+  if (p === "/login") return login(C);
+  if (p === "/auth/steam") return auth(C);
+  if (p === "/api/replays") return apiList(C);
+  if (p === "/api/games") return apiGames(C);
+  if ((m = /^\/api\/replays\/([A-Za-z0-9]{6,16})$/.exec(p))) return apiOne(C, m[1]);
+  return C.notFound();
+}
+
+async function handlePost(C) {
+  const p = C.path;
+  if (p === "/api/upload") return apiUpload(C);
+  if (p === "/corner/inquiry") return inquiry(C);
+  const s = await C.session();
+  const f = await C.form();
+  if (f === null) return C.text(413, "form too large");
+  if (!s || !safeEq(f.csrf, s.csrf)) return C.text(403, "Sign in again, the form expired.");
+  let m;
+  if ((m = /^\/r\/([A-Za-z0-9]{6,16})\/comment$/.exec(p))) return comment(C, m[1], s, f);
+  if ((m = /^\/c\/(\d+)\/delete$/.exec(p))) {
+    const c = await C.db.prepare("select * from comments where id=?").bind(Number(m[1])).first();
+    if (!c) return C.notFound("Comment not found");
+    if (c.steam_id !== s.steam_id && !s.admin) return C.text(403, "not your comment");
+    await C.db.prepare("update comments set deleted=1, body='' where id=?").bind(c.id).run();
+    return C.redirect(u(`/r/${c.replay_id}#talk`));
+  }
+  if ((m = /^\/r\/([A-Za-z0-9]{6,16})\/delete$/.exec(p))) {
+    const r = await loadReplay(C, m[1]);
+    if (!r) return C.notFound("Replay not found");
+    if (r.uploader_id !== s.steam_id && !s.admin) return C.text(403, "not your replay");
+    await deleteReplay(C, m[1]);
+    return C.redirect(u("/me"));
+  }
+  if ((m = /^\/corner\/inquiry\/(\d+)\/done$/.exec(p))) {
+    if (!s.admin) return C.text(403, "Admins only.");
+    await C.db.prepare("update inquiries set handled=1 where id=?").bind(Number(m[1])).run();
+    return C.redirect(u("/corner#inquiry"));
+  }
+  if ((m = /^\/r\/([A-Za-z0-9]{6,16})\/review$/.exec(p))) {
+    if (!s.admin) return C.text(403, "Only Bikerush can write reviews.");
+    const rid = m[1];
+    const body = Array.from((f.body || "").trim()).slice(0, 6000).join("");
+    if (!(await C.db.prepare("select 1 as x from replays where id=?").bind(rid).first())) return C.notFound("Replay not found");
+    const t = now();
+    if (body) {
+      await C.db.batch([
+        C.db.prepare("insert into reviews(replay_id, steam_id, body, created, updated) values(?,?,?,?,?) on conflict(replay_id) do update set body=excluded.body, updated=excluded.updated, steam_id=excluded.steam_id").bind(rid, s.steam_id, body, t, t),
+        C.db.prepare("update review_requests set done=1 where replay_id=?").bind(rid),
+      ]);
+    } else await C.db.prepare("delete from reviews where replay_id=?").bind(rid).run();
+    return C.redirect(u(`/r/${rid}#take`));
+  }
+  if ((m = /^\/r\/([A-Za-z0-9]{6,16})\/ask$/.exec(p))) {
+    const rid = m[1];
+    const r = await C.db.prepare("select uploader_id from replays where id=?").bind(rid).first();
+    if (!r) return C.notFound("Replay not found");
+    if (r.uploader_id !== s.steam_id && !s.admin) return C.text(403, "Only the uploader can ask for a review.");
+    await C.db.prepare("insert or ignore into review_requests(replay_id, steam_id, created) values(?,?,?)").bind(rid, s.steam_id, now()).run();
+    return C.redirect(u(`/r/${rid}#take`));
+  }
+  if ((m = /^\/r\/([A-Za-z0-9]{6,16})\/edit$/.exec(p))) {
+    const rid = m[1];
+    const r = await loadReplay(C, rid);
+    if (!r) return C.notFound("Replay not found");
+    if (r.uploader_id !== s.steam_id && !s.admin) return C.text(403, "not your replay");
+    let bal = (f.balance || "").replace(/[^0-9a-fA-F]/g, "").slice(0, 12).toLowerCase();
+    if (!bal && r.balance === "yes" && (f.balance || "").trim()) bal = "yes";
+    await C.db.prepare("update replays set title=?, balance=?, spectator=? where id=?").bind(clean(f.title, 100), bal, f.spectator === "1" ? 1 : 0, rid).run();
+    return C.redirect(u("/r/" + rid));
+  }
+  if ((m = /^\/p\/([^/]{1,120})\/(claim|unclaim)$/.exec(p))) {
+    let key;
+    try {
+      key = decodeURIComponent(m[1]);
+    } catch {
+      return C.notFound();
+    }
+    return claim(C, key, s, m[2]);
+  }
+  if (p === "/me/refresh") {
+    const [name, avatar] = await steamProfile(s.steam_id);
+    if (name) await C.db.prepare("update users set name=?, avatar=? where steam_id=?").bind(name, avatar, s.steam_id).run();
+    return C.redirect(u("/me"));
+  }
+  if (p === "/logout") {
+    await C.db.prepare("delete from sessions where token_hash=?").bind(await sha(C.cookies()[COOKIE] || "")).run();
+    return C.redirect(u("/"), [C.cookie(COOKIE, "", 0)]);
+  }
+  return C.text(404, "not found");
+}
+
+export default {
+  async fetch(req, env) {
+    const C = new Ctx(req, env);
+    try {
+      if (C.path.length > 1 && C.path.endsWith("/")) return C.redirect(C.path.replace(/\/+$/, "") + C.url.search);
+      if (req.method === "GET" || req.method === "HEAD") return await handleGet(C);
+      if (req.method === "POST") return await handlePost(C);
+      return C.text(405, "method not allowed");
+    } catch (e) {
+      if (e instanceof HttpError) return C.text(e.code, e.message);
+      console.error(e && e.stack ? e.stack : String(e));
+      return C.text(500, "Something went wrong on our side. Try again in a minute.");
+    }
+  },
+};
