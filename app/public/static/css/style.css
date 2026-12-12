@@ -464,3 +464,28 @@ input[type=email]{font:inherit;font-size:16px;color:var(--ink);padding:7px 10px;
 .ledger .when{white-space:normal;min-width:70px}
 .inq button[type=submit]{background:var(--br);border-color:var(--br);color:#fff}
 .inq button[type=submit]:hover{background:#B8231B}
+.mmtop{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px 32px;align-items:end;margin-bottom:22px}
+.mmtop .lede{color:var(--mute);max-width:62ch;margin:6px 0 0}
+.mmdl{display:flex;flex-direction:column;align-items:flex-start;gap:6px}
+.mmdl .btn{font-size:17px;padding:12px 22px}
+.mmdl small{color:var(--mute);font-size:13px}
+.mmvers{display:flex;flex-wrap:wrap;gap:6px 18px;font:500 13px 'IBM Plex Mono',monospace;color:var(--mute);margin:8px 0 0}
+.mmvers b{color:var(--ink);font-weight:600}
+.pick{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin:14px 0 20px}
+.pick div{border:1px solid var(--rule);background:var(--panel);padding:14px 16px}
+.pick h3{margin:0 0 6px;font-size:16px}
+.pick p{margin:0 0 8px;color:var(--mute);font-size:14px}
+.pick .who{font-size:13px;color:var(--ink);border-top:1px solid var(--rule);padding-top:8px;margin:0}
+.anat{display:grid;grid-template-columns:380px minmax(0,1fr);gap:28px;align-items:start;margin:14px 0 10px}
+.anat img{width:100%;height:auto;border:1px solid var(--rule)}
+.anat ol{margin:0;padding:0;list-style:none}
+.anat li{padding:9px 0;border-bottom:1px solid var(--rule)}
+.anat li:last-child{border-bottom:0}
+.anat li>b{display:block;font:600 13px 'IBM Plex Mono',monospace;letter-spacing:.04em;color:var(--acc);margin-bottom:2px}
+.anat li span{color:var(--mute);font-size:15px}
+.rules{border-collapse:collapse;width:100%;margin:12px 0 18px;font-size:15px}
+.rules th,.rules td{text-align:left;padding:9px 12px 9px 0;border-bottom:1px solid var(--rule);vertical-align:top}
+.rules th{font:600 12px 'IBM Plex Mono',monospace;letter-spacing:.06em;color:var(--mute);text-transform:uppercase}
+.rules .ok{color:var(--acc)}
+.rules .no{color:var(--warn)}
+@media(max-width:860px){.mmtop{grid-template-columns:minmax(0,1fr)}.pick{grid-template-columns:minmax(0,1fr)}.anat{grid-template-columns:minmax(0,1fr)}.anat img{max-width:380px}}

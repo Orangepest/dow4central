@@ -176,7 +176,7 @@ class Ctx {
       const here = path === href || (href !== "/" && path.startsWith(href)) || (href === "/" && path.startsWith("/r/"));
       return `<a href="${h(u(href))}"${cls ? ` class="${cls}"` : ""}${here ? ' aria-current="page"' : ""}>${label}</a>`;
     };
-    const links = [nav("/", "Replays"), nav("/stats", "Stats"), nav("/upload", "Upload"), nav("/guide", "Guide")]
+    const links = [nav("/", "Replays"), nav("/stats", "Stats"), nav("/upload", "Upload"), nav("/mods", "Mods"), nav("/guide", "Guide")]
       .concat(s ? [nav("/u/" + s.steam_id, "Profile")] : [])
       .concat([nav("/corner", `<img src="${h(u("/static/img/logo.jpg"))}" alt="" width="22" height="22">Bikerush's corner`, "cornerlink")]).join("");
     const find = path === "/" ? ""
@@ -203,7 +203,7 @@ ${who}
 ${this.test ? '<div class="testbar">Preview of the new site. Data here is a copy and may be reset.</div>' : ""}<main class="${wide ? "wide" : ""}">
 ${body}
 </main>
-<footer class="foot"><div><span>Replays play back in game with <a href="${MODS}">Dow4Replays or Dow4Observer</a>, on the patch they were recorded on.</span><span>Fan site. Not affiliated with Games Workshop, King Art or Deep Silver.</span></div></footer>
+<footer class="foot"><div><span>Replays play back in game with <a href="${h(u("/mods"))}">Dow4Replays or Dow4Observer</a>, on the patch they were recorded on.</span><span>Fan site. Not affiliated with Games Workshop, King Art or Deep Silver.</span></div></footer>
 ${script}<script type="module" src="${u("/static/js/client.js?1")}"></script>
 </body>
 </html>`;
@@ -364,7 +364,7 @@ async function home(C) {
     + `<a class="item vid" href="https://www.youtube.com/watch?v=${vid[0]}"><img src="${h(u(`/static/img/yt-${vid[0].toLowerCase().replace(/_/g, "-")}.jpg`))}" alt=""><span>${h(vid[2])}</span></a>`
     + `<a class="bbtn" href="${h(u("/corner#coaching"))}">Get coached, from £25</a></div></section>`;
   const mod = '<section class="recent"><h2>Get your games here</h2><p class="mute small">Install the free replay mod and every '
-    + `match you play is saved with a kill log, ready to upload.</p><a class="btn" href="${MODS}">Get the mod</a></section>`;
+    + `match you play is saved with a kill log, ready to upload.</p><a class="btn" href="${h(u("/mods"))}">Get the mod</a></section>`;
   const aside = `<aside>${card}${side}${mod}</aside>`;
   const head = `<div class="hero"><div class="txt"><h1>Dawn of War IV replays, taken apart.</h1><p>${allR.results[0].n} games with build orders, kill logs, `
     + "trades and a performance read. Results stay hidden until you open one.</p></div>"
@@ -618,7 +618,7 @@ function guide(C) {
 <section class="guide">
 <h2 id="install"><span>1</span>Install Dow4Replays</h2>
 <p>Dow4Replays saves every match you play or watch. Dow4Observer does the same and adds the observer bar and spectator slot; either one works.</p>
-<p><b>Easiest on Windows:</b> run the <a href="${INSTALLER}">installer</a>, open <b>DoW4 Mod Manager</b> from your desktop and pick <b>Replays</b>. The manager keeps the mod up to date, and its <b>MY REPLAYS</b> button opens the folder you upload from (step 3). Windows may warn that the installer is unsigned: <b>More info</b>, then <b>Run anyway</b>.</p>
+<p><b>Easiest on Windows:</b> run the <a href="${INSTALLER}">installer</a> (<a href="${h(u("/mods"))}">mod manager guide</a>), open <b>DoW4 Mod Manager</b> from your desktop and pick <b>Replays</b>. The manager keeps the mod up to date, and its <b>MY REPLAYS</b> button opens the folder you upload from (step 3). Windows may warn that the installer is unsigned: <b>More info</b>, then <b>Run anyway</b>.</p>
 <p>By hand instead (also Linux and Steam Deck), get the zip from the <a href="${MODS}">mods page</a>:</p>
 <ol class="steps">
 <li>In Steam, right-click <b>Dawn of War IV</b>, then <b>Manage</b>, then <b>Browse local files</b>.</li>
@@ -680,6 +680,120 @@ function guide(C) {
 </dl>
 </section>`;
   return C.page("Uploading replays from Windows", body);
+}
+
+const MANIFEST = "https://lunarmerlin.net/dow4/pkg/manifest.txt";
+const MANUAL = "https://lunarmerlin.net/dow4/";
+
+async function manifest() {
+  try {
+    const res = await fetch(MANIFEST, { cf: { cacheTtl: 300, cacheEverything: true }, signal: AbortSignal.timeout(4000) });
+    if (!res.ok) return {};
+    const out = {};
+    for (const line of (await res.text()).split("\n")) {
+      if (!line || line.startsWith("#")) continue;
+      const [id, version, , , size] = line.trim().split("|");
+      out[id] = { version, size: Number(size) || 0 };
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+async function modsPage(C) {
+  const m = await manifest();
+  const v = (id) => (m[id] ? h(m[id].version) : "?");
+  const vers = m.manager
+    ? `<p class="mmvers"><span>Manager <b>${v("manager")}</b></span><span>Replays and Observer <b>${v("replays")}</b></span><span>Balance <b>${v("balance")}</b></span><span>Game patch <b>1.0.7</b></span></p>`
+    : "";
+  const shot = h(u("/static/img/mod-manager.png"));
+  const body = `<div class="mmtop"><div><h1>DoW4 Mod Manager</h1>
+<p class="lede">One installer for the Dawn of War IV replay mod, the spectator slot and the balance mod. The manager turns them on and off, keeps them up to date, and starts the game for you. Free, Windows 10 and 11.</p>${vers}</div>
+<div class="mmdl"><a class="btn" href="${INSTALLER}">Download the installer</a><small>Dow4Mods-Setup.exe, about 35 MB</small></div></div>
+<nav class="toc" aria-label="On this page"><a href="#which">Which mod do I need?</a><a href="#install">Install</a><a href="#screen">The manager screen</a><a href="#online">Playing online</a><a href="#updates">Updates</a><a href="#vanilla">Vanilla and uninstall</a><a href="#trouble">If something goes wrong</a><a href="#manual">Linux and manual install</a></nav>
+<section class="guide">
+<h2 id="which">Which mod do I need?</h2>
+<p>You pick one of these in the manager. You can change it any time the game is closed.</p>
+<div class="pick">
+<div><h3>Replays</h3><p>Saves every match you play or watch, with a kill log. Adds a replay browser on <kbd>F10</kbd> and stat panels while watching.</p><p class="who">Only you need it. Safe in any lobby, including ranked.</p></div>
+<div><h3>Replays + spectator slot</h3><p>Everything in Replays, plus a third slot on 1v1 maps so a friend or caster can watch live with fog off.</p><p class="who">Everyone in the lobby needs it on. Custom lobbies only.</p></div>
+<div><h3>Balance mod</h3><p>Changes unit stats from a shared balance file. A separate switch, on top of either choice above.</p><p class="who">Everyone in the match needs the same version. Never in ranked.</p></div>
+</div>
+<p class="tip">Not sure? Pick <b>Replays</b>. It is the default, it never affects the other players, and it is what you need to upload games to this site.</p>
+
+<h2 id="install"><span>1</span>Install</h2>
+<ol class="steps">
+<li>Close Dawn of War IV. If it is still running, the installer asks you to close it and click <b>Retry</b>.</li>
+<li>Run <code>Dow4Mods-Setup.exe</code>. Windows may say <b>"Windows protected your PC"</b> because the installer is not code-signed: click <b>More info</b>, then <b>Run anyway</b>.</li>
+<li>Click <b>Next</b> on the welcome page.</li>
+<li>The <b>Dawn of War IV folder</b> is filled in for you: the installer looks through every Steam library. Check it is the folder with <code>DawnOfWar4.exe</code> in it, then click <b>Install</b>. If it is empty or wrong, click <b>Browse</b> and pick that folder.</li>
+<li>Wait for it to finish. It takes under a minute.</li>
+<li>Leave <b>Open DoW4 Mod Manager now</b> ticked and click <b>Finish</b>. The manager is also on your desktop and in the Start menu.</li>
+</ol>
+<p class="tip">The first time the game starts with mods it takes 1 to 5 minutes longer than usual while the mod loader sets itself up. That is normal and only happens once, and again after a game patch.</p>
+
+<h2 id="screen"><span>2</span>The manager screen</h2>
+<div class="anat"><img src="${shot}" alt="The DoW4 Mod Manager window: status, uplink, replay options, balance switch and play buttons" width="560" height="764" loading="lazy">
+<ol>
+<li><b>GAME FOUND</b><span>The game folder the manager is using. If it can't find the game, it asks you to pick the folder.</span></li>
+<li><b>STATUS</b><span><b>MODS ON</b> with what is on, <b>VANILLA</b> when mods are off, or <b>GAME RUNNING</b>. While the game runs every switch is locked; close the game to change anything.</span></li>
+<li><b>UPLINK</b><span>Update state. <b>UP TO DATE</b> lists your versions. <b>UPDATE</b> or <b>INSTALL</b> is a button: click it to download. <b>NO CONNECTION</b> means it couldn't check; your mods still work.</span></li>
+<li><b>REPLAYS &amp; OBSERVER</b><span>Pick <b>Off</b>, <b>Replays</b> or <b>Replays + spectator slot</b>. See <a href="#which">which one</a>.</span></li>
+<li><b>BALANCE MOD</b><span>On or off. Only turn it on when everyone in your match has it on too.</span></li>
+<li><b>PLAY WITH MODS</b><span>Saves your choice and starts the game through Steam.</span></li>
+<li><b>PLAY VANILLA</b><span>Starts the game with every mod off, including mods from other sites. Your choices are remembered for next time.</span></li>
+<li><b>FOOTER</b><span><b>REPLAY SITE</b> opens the replay site, <b>MY REPLAYS</b> opens the folder your replays are saved in, <b>UNINSTALL</b> removes everything, <b>GAME FOLDER</b> opens the game folder.</span></li>
+</ol></div>
+<p>You don't have to start the game from the manager. Starting it from Steam uses whatever you last picked.</p>
+
+<h2 id="online"><span>3</span>Playing online without desyncs</h2>
+<p>Dawn of War IV runs the same simulation on every player's PC. If one PC runs different rules, the game notices within seconds and ends the match with a desync.</p>
+<table class="rules"><thead><tr><th>Your setup</th><th>The other players</th><th>Result</th></tr></thead><tbody>
+<tr><td>Replays</td><td>Anything, mods or not</td><td class="ok">Fine</td></tr>
+<tr><td>Replays + spectator slot</td><td>Also on Replays + spectator slot</td><td class="ok">Fine</td></tr>
+<tr><td>Replays + spectator slot, someone in the spectator slot</td><td>Replays, or no mods</td><td class="no">Desync</td></tr>
+<tr><td>Replays + spectator slot, spectator slot empty</td><td>Anything</td><td class="ok">Fine</td></tr>
+<tr><td>Balance mod</td><td>Same Balance version</td><td class="ok">Fine</td></tr>
+<tr><td>Balance mod</td><td>No Balance, or another version</td><td class="no">Desync at the start</td></tr>
+<tr><td>Anything</td><td>A mod from elsewhere that changes gameplay</td><td class="no">Can desync</td></tr>
+</tbody></table>
+<p class="tip">Desync in the first seconds of a match? Someone is running a mod that changes the game. Each player opens <code>BepInEx\\LogOutput.log</code> in the game folder: the lines that say <b>Loading [...]</b> list every mod that player had on. Compare them.</p>
+
+<h2 id="updates"><span>4</span>Updates</h2>
+<ul class="steps">
+<li>Opening the manager checks for updates and installs them by itself. The UPLINK line then says <b>UPDATED</b>.</li>
+<li>While the manager stays open it checks again every 30 minutes, and when you close the game.</li>
+<li>Nothing is installed while the game is running.</li>
+<li>The manager updates itself too. It restarts once when it does.</li>
+<li>After a game patch, wait for a mod update before playing with mods. The manager picks it up as soon as it is out.</li>
+</ul>
+<p class="tip">Changed the balance file yourself? An update never overwrites your own version. It saves the new one next to it as <code>balance.txt.new</code> and the UPLINK line tells you.</p>
+
+<h2 id="vanilla"><span>5</span>Vanilla and uninstall</h2>
+<p><b>To play without mods for a while</b>, click <b>PLAY VANILLA</b>. Every mod stays installed but is switched off, including starting from Steam, until you click <b>PLAY WITH MODS</b> again.</p>
+<p><b>To remove everything</b>, click <b>UNINSTALL</b> at the bottom of the manager, or uninstall <b>Dawn of War IV Mods</b> from Windows <b>Settings → Apps</b>. Your saved replays in <code>Documents\\DawnOfWar4\\Replays</code> are never deleted. If you have other mods that use the same mod loader (BepInEx), the loader stays so they keep working. If not, the uninstaller asks whether to remove it too: say yes to get the game completely back to normal.</p>
+
+<h2 id="trouble">If something goes wrong</h2>
+<dl class="faq">
+<dt>"Windows protected your PC"</dt><dd>The installer is not code-signed. Click <b>More info</b>, then <b>Run anyway</b>.</dd>
+<dt>The switches are greyed out</dt><dd>The game is still running. Close it fully and wait a couple of seconds.</dd>
+<dt>UPLINK says UPDATE NEEDS ADMIN RIGHTS</dt><dd>Windows blocked a change in the game folder. Click the line; the manager asks to restart as administrator.</dd>
+<dt>UPLINK says NO CONNECTION</dt><dd>The update server could not be reached. Your mods still work. Click <b>RETRY</b> later.</dd>
+<dt>The game starts but nothing happens on F10</dt><dd>The mods did not load. Check the STATUS says MODS ON. Some antivirus programs delete <code>winhttp.dll</code> from the game folder: allow it, then click UPDATE or run the installer again.</dd>
+<dt>The game takes ages to start</dt><dd>Normal on the first start after installing or after a game patch, 1 to 5 minutes. Later starts are normal speed.</dd>
+<dt>Desync in multiplayer</dt><dd>See <a href="#online">playing online</a>. Usually the balance mod on one side only, or a gameplay mod from another site.</dd>
+<dt>The manager can't find the game</dt><dd>Point it at the folder with <code>DawnOfWar4.exe</code>. In Steam: right-click Dawn of War IV, <b>Manage</b>, <b>Browse local files</b>, then one folder down.</dd>
+</dl>
+
+<h2 id="manual">Linux, Steam Deck and manual install</h2>
+<p>The manager is Windows only. On Linux and Steam Deck, download the zip for your mod from the <a href="${MANUAL}">downloads page</a> and extract it next to <code>DawnOfWar4.exe</code>. Then set the game's Steam launch options to:</p>
+<p><code>WINEDLLOVERRIDES="winhttp=n,b" %command%</code></p>
+<p>Without that line Proton ignores the mod loader. The same zips work on Windows if you'd rather not use the installer.</p>
+</section>`;
+  return C.page("DoW4 Mod Manager, DoW4 Central", body, {
+    wide: true, og: { title: "DoW4 Mod Manager", description: "Install and manage the Dawn of War IV replay, spectator and balance mods. One installer, automatic updates, one-click vanilla." },
+  });
 }
 
 async function uploadPage(C) {
@@ -1025,6 +1139,7 @@ async function handleGet(C) {
   if ((m = /^\/u\/(\d{17})$/.exec(p))) return steamUser(C, m[1]);
   if (p === "/upload") return uploadPage(C);
   if (p === "/guide") return guide(C);
+  if (p === "/mods") return modsPage(C);
   if (p === "/stats") return statsPage(C);
   if (p === "/corner") return corner(C);
   if (p === "/me") return me(C);
