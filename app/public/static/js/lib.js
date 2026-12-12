@@ -328,7 +328,7 @@ export function makeLite(meta) {
   return {
     v: 1, version: meta.version, scenario: meta.scenario, map: meta.map, duration: meta.duration, ticks: meta.ticks,
     single: meta.single, parser: meta.parser, result: meta.result, spectators: meta.spectators, stream: meta.stream,
-    kl: meta.killlog ? 1 : 0, strings, players,
+    kl: meta.killlog ? 1 : 0, seed: meta.seed === undefined ? null : meta.seed, strings, players,
   };
 }
 

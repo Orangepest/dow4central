@@ -9,7 +9,7 @@ create table if not exists replays(
   title text, version text, scenario text, map text, duration integer, single integer,
   balance text, spectator integer, size integer, downloads integer default 0,
   source text default 'upload', match_id text, winner_team integer, lite text, stream text, kcover integer default -1,
-  tournament_id integer, t_round text);
+  tournament_id integer, t_round text, fp text);
 create index if not exists r_tour on replays(tournament_id);
 create index if not exists r_stream on replays(stream);
 create index if not exists r_played on replays(played);
@@ -48,3 +48,6 @@ create index if not exists h_k on hits(kind, key, t);
 create table if not exists tournaments(
   id integer primary key autoincrement, slug text unique, name text, organizer text, starts real, ends real,
   url text, discord text, about text, open integer default 1, created real);
+create table if not exists mod_keys(id integer primary key autoincrement, hash text unique, steam_id text, created real, last_used real, label text);
+create index if not exists mk_steam on mod_keys(steam_id);
+create index if not exists r_fp on replays(fp);

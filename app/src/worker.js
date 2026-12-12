@@ -194,7 +194,7 @@ ${this.ogTags(title, og)}${this.test ? '<meta name="robots" content="noindex">\n
 <script src="${u("/static/js/pre.js?2")}"></script>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Michroma&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="${u("/static/css/style.css?8")}">
+<link rel="stylesheet" href="${u("/static/css/style.css?9")}">
 </head>
 <body>
 <header class="top"><div class="bar">
@@ -1002,11 +1002,19 @@ async function me(C) {
   if (!s) return C.redirect(u("/login?next=" + u("/me")));
   const rows = (await C.db.prepare("select * from replays where uploader_id=? order by uploaded desc").bind(s.steam_id).all()).results;
   const ids = rows.map((r) => r.id);
-  const [players, cc, nv] = await Promise.all([fetchPlayers(C.db, ids), commentCounts(C.db, ids), newest(C.db)]);
+  const [players, cc, nv, keys] = await Promise.all([fetchPlayers(C.db, ids), commentCounts(C.db, ids), newest(C.db),
+    C.db.prepare("select id, label, created, last_used from mod_keys where steam_id=? order by created desc").bind(s.steam_id).all()]);
+  const klist = keys.results.length
+    ? `<ul class="suglist">${keys.results.map((k) => `<li><b>${h(k.label || "Dawn of War IV")}</b><span class="mute">linked ${h(dayMonYear(k.created))}, last used ${h(ago(k.last_used))}</span>`
+      + `<form class="inline" method="post" action="${h(u(`/me/modkey/${k.id}/delete`))}"><input type="hidden" name="csrf" value="${h(s.csrf)}"><button type="submit" class="small">Unlink</button></form></li>`).join("")}</ul>`
+    : '<p class="mute">No game linked yet.</p>';
+  const games = `<section class="tadmin" id="games"><h2>Upload from the game</h2><p>The replay mod can upload your matches by itself when they end. `
+    + `In the game press <b>F10</b>, then <b>Link account</b>: a browser tab opens here to confirm. After that, switch <b>Auto-upload</b> on or off in the same F10 window.</p>`
+    + `<p class="mute small">Only matches you play or watch live are uploaded, never games against the AI. When both players upload the same match, the site keeps one copy (the longest one) and links it to both of you.</p>${klist}</section>`;
   const body = `<div class="head"><h1>${h(s.name)}</h1><p class="lede">Signed in with Steam as ${h(s.steam_id)}${s.admin ? ", admin" : ""}.</p></div>`
     + `<div class="acct"><form method="post" action="${h(u("/me/refresh"))}"><input type="hidden" name="csrf" value="${h(s.csrf)}"><button>Update name and picture from Steam</button></form>`
     + `<form method="post" action="${h(u("/logout"))}"><input type="hidden" name="csrf" value="${h(s.csrf)}"><button>Sign out</button></form></div>`
-    + `<p><a class="btn" href="${h(u("/u/" + s.steam_id))}">Open your profile</a></p>${profileEdit(s)}<h2>Your uploads</h2>${replayTable(rows, players, cc, nv, "You haven't uploaded anything yet.")}`;
+    + `<p><a class="btn" href="${h(u("/u/" + s.steam_id))}">Open your profile</a></p>${profileEdit(s)}${games}<h2>Your uploads</h2>${replayTable(rows, players, cc, nv, "You haven't uploaded anything yet.")}`;
   return C.page("Your account", body);
 }
 
@@ -1234,9 +1242,110 @@ function playerStmts(db, rid, lite) {
       Number(p.units) || 0, Number(p.lost) || 0, p.won === null || p.won === undefined ? null : p.won ? 1 : 0));
 }
 
+function matchFp(lite) {
+  if (!Number.isInteger(lite.seed)) return null;
+  const ps = lite.players.map((p) => p.slot + ":" + nameKey(clean(p.name, 40))).sort().join(",");
+  return `${lite.seed}|${lite.scenario}|${ps}`;
+}
+
+async function linkSlot(db, rid, slot, sid) {
+  if (!Number.isInteger(slot) || !sid) return;
+  const row = await db.prepare("select name_key, steam_id from replay_players where replay_id=? and slot=?").bind(rid, slot).first();
+  if (!row || row.steam_id === sid) return;
+  const cl = await db.prepare("select steam_id from player_claims where name_key=?").bind(row.name_key).first();
+  if (cl && cl.steam_id !== sid) return;
+  await db.prepare("update replay_players set steam_id=? where replay_id=? and slot=?").bind(sid, rid, slot).run();
+}
+
 async function apiUpload(C) {
   const s = await C.session();
   if (!s || !safeEq(C.req.headers.get("X-CSRF"), s.csrf)) return C.send(401, { error: "sign in with Steam first" });
+  return storeReplay(C, s, "upload");
+}
+
+async function modAuth(C) {
+  const m = /^Bearer ([A-Za-z0-9_-]{20,80})$/.exec(C.req.headers.get("Authorization") || "");
+  if (!m) return null;
+  const hash = await sha(m[1]);
+  const r = await C.db.prepare("select k.id, k.steam_id, u.name, u.banned, (select count(*) from admins a where a.steam_id=u.steam_id) as is_admin from mod_keys k join users u on u.steam_id=k.steam_id where k.hash=?").bind(hash).first();
+  if (!r || r.banned) return null;
+  await C.db.prepare("update mod_keys set last_used=? where id=?").bind(now(), r.id).run();
+  return { steam_id: r.steam_id, name: r.name, admin: r.is_admin > 0, key_id: r.id };
+}
+
+async function apiModUpload(C) {
+  const s = await modAuth(C);
+  if (!s) return C.send(401, { error: "this game is not linked to a site account, link it again" });
+  return storeReplay(C, s, "mod");
+}
+
+async function apiModMe(C) {
+  const s = await modAuth(C);
+  if (!s) return C.send(401, { error: "not linked" });
+  return C.send(200, { name: s.name, steam_id: s.steam_id, profile: C.site + "/u/" + s.steam_id });
+}
+
+const LINK_ABC = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+
+async function apiModStart(C) {
+  if (!(await C.rate("modstart", C.ip(), 20, 3600))) return C.send(429, { error: "too many link attempts, try again later" });
+  const b = crypto.getRandomValues(new Uint8Array(8));
+  const code = Array.from(b, (x) => LINK_ABC[x % LINK_ABC.length]).join("");
+  const poll = token(24);
+  await C.env.FILES.put("modlink:" + code, JSON.stringify({ poll: await sha(poll), sid: null, t: now() }), { expirationTtl: 900 });
+  return C.send(200, { code, poll, url: C.site + "/link?c=" + code, expires: 900 });
+}
+
+async function apiModPoll(C) {
+  let body;
+  try {
+    body = await C.req.json();
+  } catch {
+    return C.send(400, { error: "bad request" });
+  }
+  const code = String(body.code || "").toUpperCase();
+  if (!/^[A-Z0-9]{8}$/.test(code)) return C.send(400, { error: "bad code" });
+  const raw = await C.env.FILES.get("modlink:" + code);
+  if (!raw) return C.send(404, { error: "the link code expired, start again" });
+  const e = JSON.parse(raw);
+  if (!safeEq(await sha(String(body.poll || "")), e.poll)) return C.send(403, { error: "bad code" });
+  if (!e.sid) return C.send(200, { pending: true });
+  const key = token(32);
+  const label = clean(String(body.label || "Dawn of War IV"), 60);
+  await C.db.prepare("insert into mod_keys(hash, steam_id, created, last_used, label) values(?,?,?,?,?)").bind(await sha(key), e.sid, now(), now(), label).run();
+  await C.env.FILES.delete("modlink:" + code);
+  const u2 = await C.db.prepare("select name from users where steam_id=?").bind(e.sid).first();
+  return C.send(200, { key, name: u2 ? u2.name : "", steam_id: e.sid, profile: C.site + "/u/" + e.sid });
+}
+
+async function linkPage(C) {
+  const code = String(C.q("c")).toUpperCase();
+  const s = await C.session();
+  if (!s) return C.redirect(u("/login?next=" + encodeURIComponent("/link?c=" + code)));
+  const raw = /^[A-Z0-9]{8}$/.test(code) ? await C.env.FILES.get("modlink:" + code) : null;
+  if (!raw) return C.page("Link the game", '<div class="head"><h1>Link the game</h1><p class="lede">This link code has expired or was already used. Start again from the game: press F10, then <b>Link account</b>.</p></div>');
+  const e = JSON.parse(raw);
+  if (e.sid) return C.page("Link the game", `<div class="head"><h1>Linked</h1><p class="lede">${e.sid === s.steam_id ? "Done. Go back to the game: it finishes linking by itself within a few seconds." : "This code was already used by another account."}</p></div>`);
+  const body = `<div class="head"><h1>Link the game to ${h(s.name)}?</h1><p class="lede">The replay mod on your PC asked to upload replays to your account. Code <b class="mono">${h(code)}</b>: check that it matches the one in the game.</p></div>`
+    + `<ul class="plain"><li>Uploads only happen while <b>Auto-upload</b> is on in the game (F10). You can switch it off any time.</li><li>Only matches you play or watch live are uploaded, never games against the AI.</li>`
+    + `<li>The same match uploaded by both players shows up once.</li><li>You can unlink this PC on <a href="${h(u("/me#games"))}">your account page</a>.</li></ul>`
+    + `<form method="post" action="${h(u("/link"))}"><input type="hidden" name="csrf" value="${h(s.csrf)}"><input type="hidden" name="c" value="${h(code)}"><button type="submit">Link this game</button></form>`;
+  return C.page("Link the game", body);
+}
+
+async function linkConfirm(C, s, f) {
+  const code = String(f.c || "").toUpperCase();
+  const raw = /^[A-Z0-9]{8}$/.test(code) ? await C.env.FILES.get("modlink:" + code) : null;
+  if (!raw) return C.redirect(u("/link?c=" + code));
+  const e = JSON.parse(raw);
+  if (!e.sid) {
+    e.sid = s.steam_id;
+    await C.env.FILES.put("modlink:" + code, JSON.stringify(e), { expirationTtl: 300 });
+  }
+  return C.redirect(u("/link?c=" + code));
+}
+
+async function storeReplay(C, s, source) {
   const n = Number(C.req.headers.get("Content-Length") || 0);
   if (n > MAX_BYTES * 2 + 4 * 1024 * 1024) return C.send(413, { error: `replay is bigger than ${MAX_BYTES / 1048576} MB` });
   if (!(await C.rate("upload", s.steam_id, 40, 3600))) return C.send(429, { error: "too many uploads this hour" });
@@ -1266,18 +1375,37 @@ async function apiUpload(C) {
   if (String.fromCharCode(...head).trim()[0] !== "{") return C.send(400, { error: "not a Dawn of War IV replay (not JSON)" });
   const kcover = Number.isInteger(Number(form.get("kcover"))) ? Number(form.get("kcover")) : -1;
   const db = C.db;
+  const meSlot = source === "mod" && /^\d{1,2}$/.test(C.q("me")) ? Number(C.q("me")) : null;
+  const fp = matchFp(lite);
   const dup = await db.prepare("select id from replays where sha256=?").bind(sha256).first();
   const url = (id) => C.site + "/r/" + id;
-  if (dup) return C.send(409, { error: "this replay is already on the site", id: dup.id, url: url(dup.id) });
-  const same = await db.prepare("select id, kcover from replays where stream=?").bind(lite.stream).first();
+  if (dup) {
+    await linkSlot(db, dup.id, meSlot, s.steam_id);
+    return C.send(409, { error: "this replay is already on the site", id: dup.id, url: url(dup.id) });
+  }
+  const same = fp
+    ? await db.prepare("select id, kcover, duration from replays where stream=? or fp=? order by uploaded limit 1").bind(lite.stream, fp).first()
+    : await db.prepare("select id, kcover, duration from replays where stream=? limit 1").bind(lite.stream).first();
   const winner = (lite.result || {}).winner_team;
   const out = { map: lite.map, duration: lite.duration, players: lite.players.map((p) => ({ name: p.name, faction: p.faction })) };
   if (same) {
-    if (kcover <= (same.kcover ?? -1)) return C.send(409, { error: "this match is already on the site", id: same.id, url: url(same.id) });
+    const better = lite.duration > (same.duration || 0) + 5 || (lite.duration >= (same.duration || 0) - 5 && kcover > (same.kcover ?? -1));
+    if (!better) {
+      await linkSlot(db, same.id, meSlot, s.steam_id);
+      return C.send(409, { error: "this match is already on the site", id: same.id, url: url(same.id), duplicate: true });
+    }
     const rid = same.id;
+    const links = (await db.prepare("select slot, steam_id from replay_players where replay_id=? and steam_id is not null").bind(rid).all()).results;
     await C.env.FILES.put("file:" + rid, file.stream());
     await C.env.FILES.put("meta:" + rid, metaText);
-    await db.prepare("update replays set sha256=?, size=?, lite=?, kcover=? where id=?").bind(sha256, file.size, liteText, kcover, rid).run();
+    await db.batch([
+      db.prepare("update replays set sha256=?, size=?, lite=?, kcover=?, duration=?, winner_team=coalesce(?, winner_team), fp=coalesce(fp, ?), stream=? where id=?")
+        .bind(sha256, file.size, liteText, kcover, lite.duration, Number.isInteger(winner) ? winner : null, fp, lite.stream, rid),
+      db.prepare("delete from replay_players where replay_id=?").bind(rid),
+      ...playerStmts(db, rid, lite),
+      ...links.map((l) => db.prepare("update replay_players set steam_id=? where replay_id=? and slot=?").bind(l.steam_id, rid, l.slot)),
+    ]);
+    await linkSlot(db, rid, meSlot, s.steam_id);
     return C.send(200, { id: rid, updated: true, url: url(rid), ...out });
   }
   const total = await db.prepare("select coalesce(sum(size),0) as n from replays").first();
@@ -1292,12 +1420,13 @@ async function apiUpload(C) {
   bal = bal === "yes" ? "yes" : bal.replace(/[^0-9a-fA-F]/g, "").slice(0, 12).toLowerCase();
   const tid = await tournamentFor(C, s, C.q("tournament"));
   await db.batch([
-    db.prepare("insert into replays(id,sha256,uploader_id,uploaded,played,title,version,scenario,map,duration,single,balance,spectator,size,source,match_id,winner_team,lite,stream,kcover,tournament_id,t_round) values(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
+    db.prepare("insert into replays(id,sha256,uploader_id,uploaded,played,title,version,scenario,map,duration,single,balance,spectator,size,source,match_id,winner_team,lite,stream,kcover,tournament_id,t_round,fp) values(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
       .bind(rid, sha256, s.steam_id, t, played, clean(C.q("title"), 100), clean(lite.version, 80), clean(lite.scenario, 120), clean(lite.map, 120), lite.duration,
-        lite.single ? 1 : 0, clean(bal, 40), C.q("spectator") === "1" || (lite.spectators || []).length ? 1 : 0, file.size, "upload", null,
-        Number.isInteger(winner) ? winner : null, liteText, lite.stream, kcover, tid, tid ? clean(C.q("round"), 40) : null),
+        lite.single ? 1 : 0, clean(bal, 40), C.q("spectator") === "1" || (lite.spectators || []).length ? 1 : 0, file.size, source, null,
+        Number.isInteger(winner) ? winner : null, liteText, lite.stream, kcover, tid, tid ? clean(C.q("round"), 40) : null, fp),
     ...playerStmts(db, rid, lite),
   ]);
+  await linkSlot(db, rid, meSlot, s.steam_id);
   return C.send(201, { id: rid, updated: false, url: url(rid), ...out });
 }
 
@@ -1380,6 +1509,8 @@ async function handleGet(C) {
   if (p === "/login") return login(C);
   if (p === "/auth/steam") return auth(C);
   if (p === "/api/replays") return apiList(C);
+  if (p === "/api/mod/me") return apiModMe(C);
+  if (p === "/link") return linkPage(C);
   if (p === "/api/games") return apiGames(C);
   if ((m = /^\/api\/replays\/([A-Za-z0-9]{6,16})$/.exec(p))) return apiOne(C, m[1]);
   return C.notFound();
@@ -1388,12 +1519,20 @@ async function handleGet(C) {
 async function handlePost(C) {
   const p = C.path;
   if (p === "/api/upload") return apiUpload(C);
+  if (p === "/api/mod/upload") return apiModUpload(C);
+  if (p === "/api/mod/start") return apiModStart(C);
+  if (p === "/api/mod/poll") return apiModPoll(C);
   if (p === "/corner/inquiry") return inquiry(C);
   const s = await C.session();
   const f = await C.form();
   if (f === null) return C.text(413, "form too large");
   if (!s || !safeEq(f.csrf, s.csrf)) return C.text(403, "Sign in again, the form expired.");
   let m;
+  if (p === "/link") return linkConfirm(C, s, f);
+  if ((m = /^\/me\/modkey\/(\d+)\/delete$/.exec(p))) {
+    await C.db.prepare("delete from mod_keys where id=? and steam_id=?").bind(Number(m[1]), s.steam_id).run();
+    return C.redirect(u("/me#games"));
+  }
   if (p === "/tournaments/new") return saveTournament(C, s, f, null);
   if ((m = /^\/t\/([a-z0-9-]{1,60})\/edit$/.exec(p))) return saveTournament(C, s, f, m[1]);
   if ((m = /^\/r\/([A-Za-z0-9]{6,16})\/comment$/.exec(p))) return comment(C, m[1], s, f);
