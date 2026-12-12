@@ -12,8 +12,8 @@ TEST = "1"
 [[d1_databases]]
 binding = "DB"
 database_name = "dow4central"
-database_id = "00000000-0000-0000-0000-000000000000"
+database_id = "2fd850e1-8edc-407f-8f81-885adf382b2e"
 
 [[kv_namespaces]]
 binding = "FILES"
-id = "00000000000000000000000000000000"
+id = "be5c2002696649b298988b3fcc092d26"
