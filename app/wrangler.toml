@@ -1,13 +1,19 @@
 name = "dow4central"
 main = "src/worker.js"
 compatibility_date = "2026-12-01"
+workers_dev = true
+
+routes = [
+  { pattern = "dow4central.com", custom_domain = true },
+  { pattern = "www.dow4central.com", custom_domain = true },
+]
 
 [assets]
 directory = "public"
 binding = "ASSETS"
 
 [vars]
-TEST = "1"
+SITE = "https://dow4central.com"
 
 [[d1_databases]]
 binding = "DB"

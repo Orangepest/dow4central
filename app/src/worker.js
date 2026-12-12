@@ -1122,6 +1122,9 @@ export default {
   async fetch(req, env) {
     const C = new Ctx(req, env);
     try {
+      if (C.url.hostname.startsWith("www.")) {
+        return Response.redirect(C.url.protocol + "//" + C.url.hostname.slice(4) + C.url.pathname + C.url.search, 301);
+      }
       if (C.path.length > 1 && C.path.endsWith("/")) return C.redirect(C.path.replace(/\/+$/, "") + C.url.search);
       if (req.method === "GET" || req.method === "HEAD") return await handleGet(C);
       if (req.method === "POST") return await handlePost(C);
