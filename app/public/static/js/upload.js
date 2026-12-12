@@ -66,6 +66,7 @@ async function one(f, row) {
   const qs = new URLSearchParams({
     title: $("#title").value.trim(), played: String(f.lastModified || 0),
     balance: bal.checked ? (hash.value.trim().replace(/^#/, "") || "yes") : "", spectator: $("#spectator").checked ? "1" : "",
+    tournament: $("#tour") ? $("#tour").value : "", round: $("#round") ? $("#round").value.trim() : "",
   });
   const res = await fetch(endpoint + "?" + qs, { method: "POST", headers: { "X-CSRF": csrf }, body: fd });
   const d = await res.json().catch(() => ({ error: "upload failed (" + res.status + ")" }));

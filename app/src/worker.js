@@ -2,7 +2,7 @@ import names from "../public/static/data/names.json";
 import units from "../public/static/data/units.json";
 import {
   FACTIONS, TPS, pyRound, clean, h, u, quote, mmss, ago, iso, ymd, dayMonYearTime, verShort, cmpVersion, newestVersion, jsonScript,
-  nameKey, display, commanderName, fac, replayTable, renderComment, preview, TIME_RE, setData, expandLite, now,
+  nameKey, display, commanderName, fac, replayTable, renderComment, preview, TIME_RE, setData, expandLite, now, dayMonYear,
 } from "../public/static/js/lib.js";
 import { pyFloat } from "../public/static/js/views.js";
 
@@ -18,6 +18,8 @@ const MAX_TOTAL = 900 * 1024 * 1024;
 const MIN_TICKS = 30 * TPS;
 const MODS = "https://lunarmerlin.net/dow4/";
 const INSTALLER = "https://lunarmerlin.net/dow4/Dow4Mods-Setup-latest.exe";
+const DISCORD = "https://discord.gg/9tcbRabk7x";
+const BR_DISCORD = "https://discord.gg/dY3e8CM6Kx";
 const VIDEOS = [
   ["iqCRuDrTzo0", "Ranked", "Dawn of War 4: vs the world's #1 ranked player"],
   ["9OD8sDBkcys", "Showmatch", "Bikerushownz vs Turin, ranked showdown"],
@@ -173,10 +175,11 @@ class Ctx {
       : `<a class="steam" href="${h(u("/login?next=" + quote(this.path + this.url.search)))}">Sign in with Steam</a>`;
     const path = this.path || "/";
     const nav = (href, label, cls = "") => {
-      const here = path === href || (href !== "/" && path.startsWith(href)) || (href === "/" && path.startsWith("/r/"));
+      const here = path === href || (href !== "/" && path.startsWith(href)) || (href === "/" && path.startsWith("/r/"))
+        || (href === "/upload" && path === "/guide") || (href === "/downloads" && path === "/mods") || (href === "/tournaments" && path.startsWith("/t/"));
       return `<a href="${h(u(href))}"${cls ? ` class="${cls}"` : ""}${here ? ' aria-current="page"' : ""}>${label}</a>`;
     };
-    const links = [nav("/", "Replays"), nav("/stats", "Stats"), nav("/upload", "Upload"), nav("/mods", "Mods"), nav("/guide", "Guide")]
+    const links = [nav("/", "Replays"), nav("/tournaments", "Tournaments"), nav("/stats", "Stats"), nav("/upload", "Upload"), nav("/downloads", "Downloads")]
       .concat(s ? [nav("/u/" + s.steam_id, "Profile")] : [])
       .concat([nav("/corner", `<img src="${h(u("/static/img/logo.jpg"))}" alt="" width="22" height="22">Bikerush's corner`, "cornerlink")]).join("");
     const find = path === "/" ? ""
@@ -188,14 +191,15 @@ class Ctx {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${h(title)}</title>
 ${this.ogTags(title, og)}${this.test ? '<meta name="robots" content="noindex">\n' : ""}<link rel="icon" href="${u("/static/img/logo.jpg")}">
-<script src="${u("/static/js/pre.js?1")}"></script>
+<script src="${u("/static/js/pre.js?2")}"></script>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Michroma&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="${u("/static/css/style.css?1")}">
+<link rel="stylesheet" href="${u("/static/css/style.css?3")}">
 </head>
 <body>
 <header class="top"><div class="bar">
 <a class="brand" href="${u("/")}">DoW4<span>/</span>central</a>
+<input type="checkbox" id="menuck" class="menuck" aria-label="Menu"><label for="menuck" class="menubtn">Menu</label>
 <nav>${links}</nav>
 ${find}
 ${who}
@@ -203,8 +207,8 @@ ${who}
 ${this.test ? '<div class="testbar">Preview of the new site. Data here is a copy and may be reset.</div>' : ""}<main class="${wide ? "wide" : ""}">
 ${body}
 </main>
-<footer class="foot"><div><span>Replays play back in game with <a href="${h(u("/mods"))}">Dow4Replays or Dow4Observer</a>, on the patch they were recorded on.</span><span>Fan site. Not affiliated with Games Workshop, King Art or Deep Silver.</span></div></footer>
-${script}<script type="module" src="${u("/static/js/client.js?1")}"></script>
+<footer class="foot"><div><span>Replays play back in game with <a href="${h(u("/downloads"))}">Dow4Replays or Dow4Observer</a>, on the patch they were recorded on. <a href="${DISCORD}">Discord: Dawn of War IV Tournament Hub</a></span><span>Fan site. Not affiliated with Games Workshop, King Art or Deep Silver.</span></div></footer>
+${script}<script type="module" src="${u("/static/js/client.js?2")}"></script>
 </body>
 </html>`;
     return this.send(code, doc);
@@ -216,6 +220,7 @@ ${script}<script type="module" src="${u("/static/js/client.js?1")}"></script>
       ["og:url", this.site + this.path], ["og:description", og.description || "Dawn of War IV replays with build orders, army charts, trades and stats."]];
     let out = tags.map(([k, v]) => `<meta property="${k}" content="${h(v)}">\n`).join("");
     out += `<meta name="description" content="${h(tags[tags.length - 1][1])}">\n<meta name="theme-color" content="#101113">\n`;
+    out += `<meta property="og:image" content="${h(this.site + "/static/img/og.png")}">\n<meta property="og:image:width" content="1200">\n<meta property="og:image:height" content="630">\n<meta name="twitter:card" content="summary_large_image">\n`;
     return out;
   }
 
@@ -310,7 +315,7 @@ async function home(C) {
   const db = C.db;
   const [totalR, rowsR, mapsR, versR, allR, revR, latestR, talkR] = await db.batch([
     db.prepare("select count(*) as n from replays r" + sw).bind(...args),
-    db.prepare(`select r.id, r.map, r.title, r.source, r.version, r.duration, r.played, r.winner_team from replays r${sw} order by r.played desc limit ? offset ?`).bind(...args, PER_PAGE, (page - 1) * PER_PAGE),
+    db.prepare(`select r.id, r.map, r.title, r.source, r.version, r.duration, r.played, r.winner_team, r.t_round, t.name as tname, t.slug as tslug from replays r left join tournaments t on t.id=r.tournament_id${sw} order by r.played desc limit ? offset ?`).bind(...args, PER_PAGE, (page - 1) * PER_PAGE),
     db.prepare("select distinct map from replays order by map"),
     db.prepare("select distinct version from replays"),
     db.prepare("select count(*) as n from replays"),
@@ -335,7 +340,8 @@ async function home(C) {
   const facs = Object.entries(FACTIONS);
   const filters = `<form class="filters" method="get" action="${h(u("/"))}"><input type="hidden" name="q" value="${h(text)}">`
     + `<label>Faction${sel("a", fa, facs, "Any")}</label><span class="vs">vs</span><label>Faction${sel("b", fb, facs, "Any")}</label>`
-    + `<label>Map${sel("map", mp, maps.map((m) => [m, m]), "Any map")}</label><label>Patch${sel("patch", patch, versions.map((v) => [v, verShort(v) + (v === nv ? " newest" : "")]), "Any patch")}</label><button type="submit">Filter</button></form>`;
+    + `<label>Map${sel("map", mp, maps.map((m) => [m, m]), "Any map")}</label><label>Patch${sel("patch", patch, versions.map((v) => [v, verShort(v) + (v === nv ? " newest" : "")]), "Any patch")}</label><button type="submit">Filter</button></form>`
+    + '<button type="button" class="link spoilbtn" data-spoil hidden>Show results</button>';
   let pages = "";
   if (total > PER_PAGE) {
     const qs = new URLSearchParams(C.url.search);
@@ -364,11 +370,15 @@ async function home(C) {
     + `<a class="item vid" href="https://www.youtube.com/watch?v=${vid[0]}"><img src="${h(u(`/static/img/yt-${vid[0].toLowerCase().replace(/_/g, "-")}.jpg`))}" alt=""><span>${h(vid[2])}</span></a>`
     + `<a class="bbtn" href="${h(u("/corner#coaching"))}">Get coached, from £25</a></div></section>`;
   const mod = '<section class="recent"><h2>Get your games here</h2><p class="mute small">Install the free replay mod and every '
-    + `match you play is saved with a kill log, ready to upload.</p><a class="btn" href="${h(u("/mods"))}">Get the mod</a></section>`;
+    + `match you play is saved with a kill log, ready to upload.</p><a class="btn" href="${h(u("/downloads"))}">Get the mod</a></section>`
+    + `<section class="recent"><h2>Tournaments</h2><p class="mute small">Casts, brackets and replays from community events.</p><a href="${h(u("/tournaments"))}">Tournament replays</a> · <a href="${DISCORD}">Tournament Hub Discord</a></section>`;
   const aside = `<aside>${card}${side}${mod}</aside>`;
-  const head = `<div class="hero"><div class="txt"><h1>Dawn of War IV replays, taken apart.</h1><p>${allR.results[0].n} games with build orders, kill logs, `
-    + "trades and a performance read. Results stay hidden until you open one.</p></div>"
-    + `<form class="go" action="${h(u("/"))}" method="get" role="search"><input type="search" name="q" value="${h(text)}" placeholder="Player or map" aria-label="Search replays">`
+  const nall = allR.results[0].n;
+  const intro = nall
+    ? `<h1>Dawn of War IV replays, taken apart.</h1><p>${nall} game${nall === 1 ? "" : "s"} with build orders, kill logs, trades and a performance read. Results stay hidden until you click them.</p>`
+    : "<h1>New patch, fresh start.</h1><p>Every game you upload gets build orders, an army chart, kill trades and a performance read. Install the replay mod, play, and upload the first games.</p>";
+  const head = `<div class="hero"><div class="txt">${intro}</div>`
+    + `<form class="go" action="${h(u("/"))}" method="get" role="search">${nall ? `<input type="search" name="q" value="${h(text)}" placeholder="Player or map" aria-label="Search replays">` : `<a class="btn btn2" href="${h(u("/downloads"))}">Get the mod</a>`}`
     + `<a class="btn" href="${h(u("/upload"))}">Upload</a></form></div>`;
   const shown = where.length ? `${total} match${total === 1 ? "" : "es"}` : "";
   const body = `${head}<div class="split"><section>${filters}${shown ? `<p class="count">${shown}</p>` : ""}`
@@ -418,7 +428,7 @@ function commentsHtml(C, r, comments, s, duration) {
   for (const c of comments) if (c.parent_id) teamsFirst(kids, c.parent_id, () => []).push(c);
   const replyTo = C.q("reply");
   const form = (parent = null) => {
-    if (!s) return `<p class="signin"><a href="${h(u("/login?next=" + quote(u("/r/" + r.id))))}">Sign in through Steam</a> to join the discussion.</p>`;
+    if (!s) return `<p class="signin"><a href="${h(u("/login?next=" + quote(u("/r/" + r.id))))}">Sign in with Steam</a> to join the discussion.</p>`;
     const id = parent ? `reply${parent}` : "say";
     return `<form class="say" method="post" action="${h(u(`/r/${r.id}/comment`))}"><input type="hidden" name="csrf" value="${h(s.csrf)}">${
       parent ? `<input type="hidden" name="parent" value="${parent}">` : ""}<label class="vh" for="${id}">Comment</label><textarea id="${id}" name="body" rows="${parent ? 2 : 4}" maxlength="2000" required `
@@ -467,6 +477,7 @@ async function replay(C, rid) {
     db.prepare("select q.*, u.name from review_requests q left join users u on u.steam_id=q.steam_id where q.replay_id=?").bind(rid).first(),
   ]);
   const ladder = ladderR.results, comments = commentsR.results;
+  const tour = r.tournament_id ? await db.prepare("select id, name, slug from tournaments where id=?").bind(r.tournament_id).first() : null;
   const players = meta.players;
   for (const p of players) p.won = r.winner_team === null ? null : p.team === r.winner_team;
   const old = r.version !== nv;
@@ -495,16 +506,21 @@ async function replay(C, rid) {
     facts.splice(1, 0, ["Ranked match", lines.map((l) => `<span class="rk">${l}</span>`).join("")]);
   }
   if (meta.spectators.length) facts.push(["Spectating", h(meta.spectators.map((p) => p.name).join(", "))]);
+  if (tour) facts.splice(1, 0, ["Tournament", `<a href="${h(u("/t/" + tour.slug))}">${h(tour.name)}</a>${r.t_round ? `<span class="sub">${h(r.t_round)}</span>` : ""}`]);
   const up = r.uploader_name || (r.source !== "upload" ? "Ranked match import" : "Unknown");
   facts.push(["Uploaded", `${h(up)}<span class="sub">${h(ago(r.uploaded))}</span>`]);
   const dl = `<a class="btn" href="${h(u(`/r/${rid}/download`))}">Download replay</a><span class="dlmeta">${f1(r.size / 1048576)} MB, ${r.downloads} download${r.downloads === 1 ? "" : "s"}</span>`;
   const owner = s && (s.steam_id === r.uploader_id || s.admin);
   let tools = "";
   if (owner) {
+    const tours = await openTournaments(C, s);
+    if (tour && !tours.some((t) => t.id === tour.id)) tours.unshift(tour);
     tools = `<details class="owner"><summary>Edit</summary><form method="post" action="${h(u(`/r/${rid}/edit`))}" class="stack">`
       + `<input type="hidden" name="csrf" value="${h(s.csrf)}"><label>Note<input name="title" maxlength="100" value="${h(r.title)}"></label>`
       + `<label>Dow4Balance hash<input name="balance" maxlength="12" value="${h(r.balance === "yes" ? "" : r.balance)}" placeholder="blank if unmodded"></label>`
       + `<label class="check"><input type="checkbox" name="spectator" value="1"${r.spectator ? " checked" : ""}> Needs Dow4Observer</label>`
+      + `<label>Tournament<select name="tournament"><option value="">None</option>${tours.map((t) => `<option value="${t.id}"${t.id === r.tournament_id ? " selected" : ""}>${h(t.name)}</option>`).join("")}</select></label>`
+      + `<label>Round or match<input name="round" maxlength="40" value="${h(r.t_round || "")}"></label>`
       + '<button type="submit">Save</button></form>'
       + `<form method="post" action="${h(u(`/r/${rid}/delete`))}" class="del" data-confirm="Delete this replay and its comments?">`
       + `<input type="hidden" name="csrf" value="${h(s.csrf)}"><button type="submit" class="danger">Delete replay</button></form></details>`;
@@ -577,7 +593,7 @@ async function corner(C) {
 <div class="ctop"><div class="intro"><h1><img src="${h(u("/static/img/logo.jpg"))}" alt="" width="60" height="60">Bikerush's corner</h1>
 <p>Games I've reviewed, my videos, and coaching. Upload a game and press "Ask Bikerush to review this" on its page, or book a session and we go through your games on a call.</p>
 <p>I made my name in competitive Command &amp; Conquer and reached the last eight of the $75,000 Grey Goo finals at PAX South in 2016. Now I play Dawn of War IV ranked and stream it. I run every session myself.</p>
-<div class="links"><a href="https://www.twitch.tv/bikerush">Twitch</a><a href="https://www.youtube.com/@BikeRush">YouTube, 15.1k</a><a href="#">Discord</a></div></div>
+<div class="links"><a href="https://www.twitch.tv/bikerush">Twitch</a><a href="https://www.youtube.com/@BikeRush">YouTube, 15.1k</a><a href="${BR_DISCORD}">Discord</a></div></div>
 <div class="cbox" id="coaching"><h2>Coaching</h2><p>One-to-one on a call. Nothing is paid until we've agreed a time, then by PayPal.</p><ul class="menu">${RATES.map(li).join("")}</ul><a class="bbtn" href="#inquiry">Send an inquiry</a></div></div>
 ${adminbox}
 <section class="csec"><h2>Reviewed games</h2><p class="lede">Replays from this site with my notes at the moments that decided them.</p><div class="rlist">${rl}</div></section>
@@ -644,9 +660,9 @@ function guide(C) {
 <p class="tip">If Windows says the folder does not exist and you use OneDrive, your Documents folder has probably moved. Try <code>%OneDrive%\\Documents\\DawnOfWar4\\Replays</code> instead.</p>
 <p>The <kbd>F10</kbd> menu in game lists the same files, if you want to check which one is which first.</p>
 
-<h2 id="signin"><span>4</span>Sign in through Steam</h2>
+<h2 id="signin"><span>4</span>Sign in with Steam</h2>
 <ol class="steps">
-<li>Click <b>Sign in through Steam</b> at the top right of this site.</li>
+<li>Click <b>Sign in with Steam</b> at the top right of this site. On a phone it is under <b>Menu</b>.</li>
 <li>You land on Steam's own page at <code>steamcommunity.com</code>. Sign in there, or click <b>Sign In</b> if you are already logged in.</li>
 <li>Steam sends you back here. The site only receives your Steam ID, public name and avatar, never your password.</li>
 </ol>
@@ -679,7 +695,7 @@ function guide(C) {
 <dt>A downloaded replay will not play</dt><dd>It was recorded on another patch, or needs a mod you do not have. Check <b>Needs</b> on its page.</dd>
 </dl>
 </section>`;
-  return C.page("Uploading replays from Windows", body);
+  return C.page("How to upload replays", body);
 }
 
 const MANIFEST = "https://lunarmerlin.net/dow4/pkg/manifest.txt";
@@ -798,16 +814,26 @@ async function modsPage(C) {
 
 async function uploadPage(C) {
   const s = await C.session();
+  const steps = `<ol class="steps3"><li><b>Get the replay mod</b><span>Free. Saves every match you play, with a kill log. <a href="${h(u("/downloads"))}">Downloads</a></span></li>`
+    + `<li><b>Play a match</b><span>It is saved on its own to <code>Documents\\DawnOfWar4\\Replays</code>.</span></li>`
+    + `<li><b>Upload it here</b><span>Sign in with Steam and drop the file. You get a page with build orders, an army chart and trades.</span></li></ol>`;
   if (!s) {
-    const body = `<div class="head"><h1>Upload replays</h1><p class="lede">Uploading needs a Steam sign-in, so every replay and comment has a name on it. New here? Read the <a href="${h(u("/guide"))}">Windows guide</a>.</p><a class="btn" href="${h(u("/login?next=" + u("/upload")))}">Sign in through Steam</a></div>`;
+    const body = `<div class="head"><h1>Upload replays</h1><p class="lede">Uploading needs a Steam sign-in, so every replay and comment has a name on it.</p><a class="btn" href="${h(u("/login?next=" + u("/upload")))}">Sign in with Steam</a></div>`
+      + `${steps}<p>New to this? The <a href="${h(u("/guide"))}">step-by-step upload guide</a> walks through each part, with screenshots of where to click.</p>`;
     return C.page("Upload replays", body);
   }
+  const tours = await openTournaments(C, s);
+  const topts = tours.length
+    ? `<label>Tournament, optional<select id="tour"><option value="">Not a tournament game</option>${tours.map((t) => `<option value="${t.id}">${h(t.name)}</option>`).join("")}</select></label>`
+      + '<label>Round or match, optional<input type="text" id="round" maxlength="40" placeholder="Quarter-final, game 2"></label>'
+    : "";
   const body = `<div class="head"><h1>Upload replays</h1><p class="lede">Drop one or more <code>.replay</code> files. They are read in your browser as they upload: players, factions, length, build orders.</p></div>
 <div class="uploader" data-csrf="${h(s.csrf)}" data-endpoint="${h(u("/api/upload"))}">
 <div class="drop" id="drop" tabindex="0" role="button"><b>Drop replay files here</b><span>or click to choose. Your replays are in <code>Documents\\DawnOfWar4\\Replays</code>. <a href="${h(u("/guide"))}">Step-by-step guide</a></span></div>
 <input type="file" id="file" accept=".replay" multiple hidden>
 <div class="opts">
 <label>Note, optional<input type="text" id="title" maxlength="100" placeholder="Close game, Necron rush"></label>
+${topts}
 <label class="check"><input type="checkbox" id="balance"> Played with Dow4Balance</label>
 <label id="hashwrap" hidden>Balance hash from the corner of the screen<input type="text" id="hash" maxlength="12" placeholder="e049995d"></label>
 <label class="check"><input type="checkbox" id="spectator"> Needs Dow4Observer (someone spectated)</label>
@@ -819,13 +845,165 @@ async function uploadPage(C) {
   return C.page("Upload replays", body);
 }
 
+async function openTournaments(C, s) {
+  const q = s && s.admin ? "select id, name, slug, open from tournaments order by starts desc, id desc" : "select id, name, slug, open from tournaments where open=1 order by starts desc, id desc";
+  return (await C.db.prepare(q).all()).results;
+}
+
+async function tournamentFor(C, s, raw) {
+  const id = parseInt(raw || "", 10);
+  if (!(id > 0)) return null;
+  const t = await C.db.prepare("select id, open from tournaments where id=?").bind(id).first();
+  if (!t || (!t.open && !(s && s.admin))) return null;
+  return t.id;
+}
+
+function slugify(name) {
+  return name.toLowerCase().normalize("NFKD").replace(/[^\w\s-]/g, "").replace(/[\s_]+/g, "-").replace(/-+/g, "-").replace(/^-|-$/g, "").slice(0, 50) || "tournament";
+}
+
+function dateVal(t) {
+  return t ? new Date(t * 1000).toISOString().slice(0, 10) : "";
+}
+
+function parseDate(v) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(v || "")) return null;
+  const t = Date.parse(v + "T12:00:00Z") / 1000;
+  return Number.isFinite(t) ? t : null;
+}
+
+function cleanUrl(v) {
+  v = (v || "").trim().slice(0, 300);
+  return /^https:\/\/[^\s"'<>]+$/.test(v) ? v : "";
+}
+
+function tourForm(s, t, action, label) {
+  t = t || {};
+  return `<form method="post" action="${h(u(action))}"><input type="hidden" name="csrf" value="${h(s.csrf)}">`
+    + `<label>Name<input name="name" maxlength="80" required value="${h(t.name || "")}"></label>`
+    + `<label>Organiser<input name="organizer" maxlength="80" value="${h(t.organizer || "")}"></label>`
+    + `<label>First day<input type="date" name="starts" value="${h(dateVal(t.starts))}"></label>`
+    + `<label>Last day<input type="date" name="ends" value="${h(dateVal(t.ends))}"></label>`
+    + `<label>Bracket or info link<input name="url" maxlength="300" placeholder="https://" value="${h(t.url || "")}"></label>`
+    + `<label>Discord invite<input name="discord" maxlength="300" placeholder="https://discord.gg/..." value="${h(t.discord || "")}"></label>`
+    + `<label class="full">About<textarea name="about" rows="3" maxlength="2000">${h(t.about || "")}</textarea></label>`
+    + `<label class="check full"><input type="checkbox" name="open" value="1"${t.open === 0 ? "" : " checked"}> Open: anyone can tag their uploads with this tournament</label>`
+    + `<div class="full"><button type="submit">${h(label)}</button></div></form>`;
+}
+
+function tourDates(t) {
+  if (!t.starts) return "";
+  const a = dayMonYear(t.starts), b = t.ends ? dayMonYear(t.ends) : "";
+  return b && b !== a ? `${a} to ${b}` : a;
+}
+
+async function tournamentsPage(C) {
+  const s = await C.session();
+  const rows = (await C.db.prepare("select t.*, (select count(*) from replays r where r.tournament_id=t.id) as n from tournaments t order by coalesce(t.starts,t.created) desc").all()).results;
+  const list = rows.length
+    ? `<ul class="tlist">${rows.map((t) => `<li><div><a class="tn" href="${h(u("/t/" + t.slug))}">${h(t.name)}</a>${t.open ? "" : '<span class="tag">Finished</span>'}<div class="tm">${h([t.organizer, tourDates(t)].filter(Boolean).join(" · "))}</div></div>`
+      + `<div class="tc">${t.n} replay${t.n === 1 ? "" : "s"}</div></li>`).join("")}</ul>`
+    : '<p class="empty">No tournaments yet. Organising one? Ask in the Discord and it gets a page here.</p>';
+  const admin = s && s.admin ? `<section class="tadmin"><h2>Add a tournament</h2>${tourForm(s, null, "/tournaments/new", "Add tournament")}<p class="mute small">Only admins see this.</p></section>` : "";
+  const body = `<div class="head"><h1>Tournaments</h1><p class="lede">Replays from community tournaments, grouped by event and round. Players can tag their own uploads while a tournament is open.</p></div>`
+    + `<div class="discord"><div><b>Dawn of War IV Tournament Hub</b><p>Brackets, sign-ups, casts and results are organised on Discord.</p></div><a class="btn" href="${DISCORD}">Join the Discord</a></div>`
+    + list + admin;
+  return C.page("Tournaments, DoW4 Central", body, { og: { title: "DoW4 tournaments", description: "Dawn of War IV tournament replays, grouped by event and round." } });
+}
+
+async function tournamentPage(C, slug) {
+  const t = await C.db.prepare("select * from tournaments where slug=?").bind(slug).first();
+  if (!t) return C.notFound("Tournament not found");
+  const s = await C.session();
+  const rows = (await C.db.prepare("select r.id, r.map, r.title, r.source, r.version, r.duration, r.played, r.winner_team, r.t_round from replays r where r.tournament_id=? order by r.played").bind(t.id).all()).results;
+  const ids = rows.map((r) => r.id);
+  const [players, cc, nv] = await Promise.all([fetchPlayers(C.db, ids), commentCounts(C.db, ids), newest(C.db)]);
+  const rounds = new Map();
+  for (const r of rows) teamsFirst(rounds, r.t_round || "Other games", () => []).push(r);
+  const secs = rows.length
+    ? [...rounds].map(([name, rs]) => `<h2 class="round">${h(name)} <span class="mute small">${rs.length}</span></h2>${replayTable(rs, players, cc, nv)}`).join("")
+    : `<p class="empty">No replays yet.${t.open ? ` Played in this tournament? <a href="${h(u("/upload"))}">Upload</a> and pick it from the list.` : ""}</p>`;
+  const links = [t.url ? `<a href="${h(t.url)}" rel="nofollow noopener">Bracket and info</a>` : "", `<a href="${h(t.discord || DISCORD)}">Discord</a>`].filter(Boolean).join(" · ");
+  const admin = s && s.admin ? `<section class="tadmin"><h2>Edit tournament</h2>${tourForm(s, t, `/t/${t.slug}/edit`, "Save")}</section>` : "";
+  const body = `<div class="head"><h1>${h(t.name)}${t.open ? "" : '<span class="tag">Finished</span>'}</h1><p class="lede">${h([t.organizer ? "Organised by " + t.organizer : "", tourDates(t)].filter(Boolean).join(" · "))}</p></div>`
+    + (t.about ? `<div class="text">${t.about.split(/\n\s*\n/).map((x) => `<p>${h(x).replace(/\n/g, "<br>")}</p>`).join("")}</div>` : "") + `<p>${links}</p>`
+    + '<button type="button" class="link spoilbtn" data-spoil hidden>Show results</button>' + secs + admin;
+  return C.page(`${t.name}, DoW4 Central`, body, { wide: true, og: { title: t.name, description: `Replays from ${t.name}, Dawn of War IV tournament.` } });
+}
+
+async function saveTournament(C, s, f, slug) {
+  if (!s.admin) return C.text(403, "Admins only.");
+  const name = clean(f.name, 80).trim();
+  if (!name) return C.text(400, "The tournament needs a name.");
+  const vals = [name, clean(f.organizer, 80), parseDate(f.starts), parseDate(f.ends), cleanUrl(f.url), cleanUrl(f.discord), (f.about || "").trim().slice(0, 2000), f.open === "1" ? 1 : 0];
+  if (slug) {
+    const t = await C.db.prepare("select id from tournaments where slug=?").bind(slug).first();
+    if (!t) return C.notFound("Tournament not found");
+    await C.db.prepare("update tournaments set name=?, organizer=?, starts=?, ends=?, url=?, discord=?, about=?, open=? where id=?").bind(...vals, t.id).run();
+    return C.redirect(u("/t/" + slug));
+  }
+  const base = slugify(name);
+  let sl = base;
+  for (let i = 2; await C.db.prepare("select 1 as x from tournaments where slug=?").bind(sl).first(); i++) sl = `${base}-${i}`;
+  await C.db.prepare("insert into tournaments(slug, name, organizer, starts, ends, url, discord, about, open, created) values(?,?,?,?,?,?,?,?,?,?)").bind(sl, ...vals, now()).run();
+  return C.redirect(u("/t/" + sl));
+}
+
+async function fileInfo(url) {
+  try {
+    const res = await fetch(url, { method: "HEAD", signal: AbortSignal.timeout(3000) });
+    return res.ok ? Number(res.headers.get("Content-Length")) || 0 : 0;
+  } catch {
+    return 0;
+  }
+}
+
+function mb(n) {
+  if (!n) return "";
+  return n < 1048576 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${pyRound(n / 1048576, 1)} MB`;
+}
+
+async function downloadsPage(C) {
+  const base = "https://lunarmerlin.net/dow4/";
+  const files = { setup: "Dow4Mods-Setup-latest.exe", mgr: "Dow4ModManager-latest.exe", obs: "Dow4Observer-latest.zip", bal: "Dow4Balance-latest.zip", gore: "NoBloodNoGore-latest.zip" };
+  const [m, ...sizes] = await Promise.all([manifest(), ...Object.values(files).map((f) => fileInfo(base + f))]);
+  const sz = Object.fromEntries(Object.keys(files).map((k, i) => [k, mb(sizes[i])]));
+  const v = (id) => (m[id] ? "version " + h(m[id].version) : "");
+  const card = (cls, title, text, meta, href, btn) => `<div class="dlcard${cls ? " " + cls : ""}"><h3>${title}</h3><p>${text}</p><span class="meta">${h(meta.filter(Boolean).join(" · "))}</span><a class="btn" href="${href}">${h(btn)}</a></div>`;
+  const body = `<div class="head"><h1>Downloads</h1><p class="lede">Everything we make for Dawn of War IV. Free, no account needed. Works on game patch 1.0.7.</p></div>
+<div class="discord"><div><b>Dawn of War IV Tournament Hub</b><p>Questions, bug reports, tournaments and casts. Come say hi.</p></div><a class="btn" href="${DISCORD}">Join the Discord</a></div>
+<h2>Start here</h2>
+<div class="dlgrid">
+${card("main", "DoW4 Mod Manager (installer)", "One installer for the replay mod, spectator slot and balance mod. Keeps them up to date and switches to vanilla in one click. Windows 10 and 11.", ["Windows", sz.setup, m.manager ? "manager " + m.manager.version : ""], INSTALLER, "Download installer")}
+${card("", "Mod manager only", "Just the manager, 300 KB. Run it from anywhere: it finds the game and downloads the mods when you press INSTALL.", ["Windows", sz.mgr, m.manager ? "version " + m.manager.version : ""], base + files.mgr, "Download manager")}
+</div>
+<p><a href="${h(u("/mods"))}">Mod manager guide</a>: which mod to pick, installing, playing online without desyncs, updates and uninstalling.</p>
+<h2>Mods</h2>
+<div class="dlgrid">
+${card("", "Dow4Replays and Dow4Observer", "Saves every match with a kill log, replay browser on F10, stat panels, unit inspector, and the optional spectator slot. Manual zip, also for Linux and Steam Deck.", ["zip", sz.obs, v("replays")], base + files.obs, "Download zip")}
+${card("", "Dow4Balance", "Changes unit stats from a shared balance file. Everyone in the match needs the same version. Never use it in ranked.", ["zip", sz.bal, v("balance")], base + files.bal, "Download zip")}
+${card("", "Reduced gore", "Hides blood, dismemberment and bodies, for players who can't stomach the gore. <span class='warn'>Under investigation after a desync report: if you desync with it on, turn it off and tell us on Discord.</span>", ["zip", sz.gore], base + files.gore, "Download zip")}
+</div>
+<h2>Install a zip by hand</h2>
+<ol class="steps">
+<li>In Steam, right-click <b>Dawn of War IV</b>, then <b>Manage</b>, then <b>Browse local files</b>, and open the folder with <code>DawnOfWar4.exe</code>.</li>
+<li>Extract the zip into that folder, merging folders. <code>winhttp.dll</code> and the <code>BepInEx</code> folder end up next to <code>DawnOfWar4.exe</code>.</li>
+<li>Linux and Steam Deck: set the launch options to <code>WINEDLLOVERRIDES="winhttp=n,b" %command%</code>.</li>
+<li>Start the game. The first start takes 1 to 5 minutes longer while the mod loader sets itself up.</li>
+</ol>
+<h2>Keys in game</h2>
+<dl class="keys"><dt>F10</dt><dd>Replay browser, replay and spectator controls</dd><dt>F9</dt><dd>Observer bar</dd><dt>F7</dt><dd>Game HUD on or off while watching</dd><dt>F6</dt><dd>Unit inspector: health, armour, weapons, veterancy, upgrades</dd><dt>F5</dt><dd>Research panel for every player</dd><dt>F4</dt><dd>Match stats: production, economy, army, combat, map</dd><dt>F3</dt><dd>Event feed, click to jump the camera</dd></dl>
+<p class="mute small">Files are hosted on lunarmerlin.net. The installer isn't code-signed, so Windows may say "Windows protected your PC": click More info, then Run anyway.</p>`;
+  return C.page("Downloads, DoW4 Central", body, { og: { title: "DoW4 downloads", description: "Dawn of War IV replay mod, spectator slot, balance mod, mod manager and reduced gore mod." } });
+}
+
 async function me(C) {
   const s = await C.session();
   if (!s) return C.redirect(u("/login?next=" + u("/me")));
   const rows = (await C.db.prepare("select * from replays where uploader_id=? order by uploaded desc").bind(s.steam_id).all()).results;
   const ids = rows.map((r) => r.id);
   const [players, cc, nv] = await Promise.all([fetchPlayers(C.db, ids), commentCounts(C.db, ids), newest(C.db)]);
-  const body = `<div class="head"><h1>${h(s.name)}</h1><p class="lede">Signed in through Steam as ${h(s.steam_id)}${s.admin ? ", admin" : ""}.</p></div>`
+  const body = `<div class="head"><h1>${h(s.name)}</h1><p class="lede">Signed in with Steam as ${h(s.steam_id)}${s.admin ? ", admin" : ""}.</p></div>`
     + `<div class="acct"><form method="post" action="${h(u("/me/refresh"))}"><input type="hidden" name="csrf" value="${h(s.csrf)}"><button>Update name and picture from Steam</button></form>`
     + `<form method="post" action="${h(u("/logout"))}"><input type="hidden" name="csrf" value="${h(s.csrf)}"><button>Sign out</button></form></div>`
     + `<p><a class="btn" href="${h(u("/u/" + s.steam_id))}">Open your playstyle profile</a></p><h2>Your uploads</h2>${replayTable(rows, players, cc, nv, "You haven't uploaded anything yet.")}`;
@@ -907,7 +1085,7 @@ async function player(C, key) {
     extra = `<p class="claim">Claimed by <a href="${h(u("/u/" + claim.steam_id))}">${h(claim.uname || "a Steam user")}</a>.${
       s && (s.steam_id === claim.steam_id || s.admin) ? claimForm(s, key, "unclaim", "Remove claim") : ""}</p>`;
   } else if (s) extra = `<p class="claim">Is this you? ${claimForm(s, key, "claim", "This is me")}</p>`;
-  else extra = '<p class="claim mute">If this is you, sign in through Steam and claim the name to build one profile from all your names.</p>';
+  else extra = '<p class="claim mute">If this is you, sign in with Steam and claim the name to build one profile from all your names.</p>';
   return profileShell(C, hit.name, { title: hit.name, keys: [key], avatar: null, extra });
 }
 
@@ -1006,7 +1184,7 @@ function playerStmts(db, rid, lite) {
 
 async function apiUpload(C) {
   const s = await C.session();
-  if (!s || !safeEq(C.req.headers.get("X-CSRF"), s.csrf)) return C.send(401, { error: "sign in through Steam first" });
+  if (!s || !safeEq(C.req.headers.get("X-CSRF"), s.csrf)) return C.send(401, { error: "sign in with Steam first" });
   const n = Number(C.req.headers.get("Content-Length") || 0);
   if (n > MAX_BYTES * 2 + 4 * 1024 * 1024) return C.send(413, { error: `replay is bigger than ${MAX_BYTES / 1048576} MB` });
   if (!(await C.rate("upload", s.steam_id, 40, 3600))) return C.send(429, { error: "too many uploads this hour" });
@@ -1060,11 +1238,12 @@ async function apiUpload(C) {
   if (!played || !(t - 3 * 365 * 86400 < played && played <= t + 86400)) played = t;
   let bal = C.q("balance");
   bal = bal === "yes" ? "yes" : bal.replace(/[^0-9a-fA-F]/g, "").slice(0, 12).toLowerCase();
+  const tid = await tournamentFor(C, s, C.q("tournament"));
   await db.batch([
-    db.prepare("insert into replays(id,sha256,uploader_id,uploaded,played,title,version,scenario,map,duration,single,balance,spectator,size,source,match_id,winner_team,lite,stream,kcover) values(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
+    db.prepare("insert into replays(id,sha256,uploader_id,uploaded,played,title,version,scenario,map,duration,single,balance,spectator,size,source,match_id,winner_team,lite,stream,kcover,tournament_id,t_round) values(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
       .bind(rid, sha256, s.steam_id, t, played, clean(C.q("title"), 100), clean(lite.version, 80), clean(lite.scenario, 120), clean(lite.map, 120), lite.duration,
         lite.single ? 1 : 0, clean(bal, 40), C.q("spectator") === "1" || (lite.spectators || []).length ? 1 : 0, file.size, "upload", null,
-        Number.isInteger(winner) ? winner : null, liteText, lite.stream, kcover),
+        Number.isInteger(winner) ? winner : null, liteText, lite.stream, kcover, tid, tid ? clean(C.q("round"), 40) : null),
     ...playerStmts(db, rid, lite),
   ]);
   return C.send(201, { id: rid, updated: false, url: url(rid), ...out });
@@ -1140,6 +1319,9 @@ async function handleGet(C) {
   if (p === "/upload") return uploadPage(C);
   if (p === "/guide") return guide(C);
   if (p === "/mods") return modsPage(C);
+  if (p === "/downloads") return downloadsPage(C);
+  if (p === "/tournaments") return tournamentsPage(C);
+  if ((m = /^\/t\/([a-z0-9-]{1,60})$/.exec(p))) return tournamentPage(C, m[1]);
   if (p === "/stats") return statsPage(C);
   if (p === "/corner") return corner(C);
   if (p === "/me") return me(C);
@@ -1160,6 +1342,8 @@ async function handlePost(C) {
   if (f === null) return C.text(413, "form too large");
   if (!s || !safeEq(f.csrf, s.csrf)) return C.text(403, "Sign in again, the form expired.");
   let m;
+  if (p === "/tournaments/new") return saveTournament(C, s, f, null);
+  if ((m = /^\/t\/([a-z0-9-]{1,60})\/edit$/.exec(p))) return saveTournament(C, s, f, m[1]);
   if ((m = /^\/r\/([A-Za-z0-9]{6,16})\/comment$/.exec(p))) return comment(C, m[1], s, f);
   if ((m = /^\/c\/(\d+)\/delete$/.exec(p))) {
     const c = await C.db.prepare("select * from comments where id=?").bind(Number(m[1])).first();
@@ -1209,7 +1393,10 @@ async function handlePost(C) {
     if (r.uploader_id !== s.steam_id && !s.admin) return C.text(403, "not your replay");
     let bal = (f.balance || "").replace(/[^0-9a-fA-F]/g, "").slice(0, 12).toLowerCase();
     if (!bal && r.balance === "yes" && (f.balance || "").trim()) bal = "yes";
-    await C.db.prepare("update replays set title=?, balance=?, spectator=? where id=?").bind(clean(f.title, 100), bal, f.spectator === "1" ? 1 : 0, rid).run();
+    let tid = await tournamentFor(C, s, f.tournament);
+    if (!tid && r.tournament_id && f.tournament === String(r.tournament_id)) tid = r.tournament_id;
+    await C.db.prepare("update replays set title=?, balance=?, spectator=?, tournament_id=?, t_round=? where id=?")
+      .bind(clean(f.title, 100), bal, f.spectator === "1" ? 1 : 0, tid, tid ? clean(f.round, 40) : null, rid).run();
     return C.redirect(u("/r/" + rid));
   }
   if ((m = /^\/p\/([^/]{1,120})\/(claim|unclaim)$/.exec(p))) {

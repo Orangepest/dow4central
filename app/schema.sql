@@ -8,7 +8,9 @@ create table if not exists replays(
   id text primary key, sha256 text unique, uploader_id text, uploaded real, played real,
   title text, version text, scenario text, map text, duration integer, single integer,
   balance text, spectator integer, size integer, downloads integer default 0,
-  source text default 'upload', match_id text, winner_team integer, lite text, stream text, kcover integer default -1);
+  source text default 'upload', match_id text, winner_team integer, lite text, stream text, kcover integer default -1,
+  tournament_id integer, t_round text);
+create index if not exists r_tour on replays(tournament_id);
 create index if not exists r_stream on replays(stream);
 create index if not exists r_played on replays(played);
 create index if not exists r_uploader on replays(uploader_id);
@@ -43,3 +45,6 @@ create table if not exists inquiries(
   discord text, times text, about text, created real, handled integer default 0);
 create table if not exists hits(kind text, key text, t real);
 create index if not exists h_k on hits(kind, key, t);
+create table if not exists tournaments(
+  id integer primary key autoincrement, slug text unique, name text, organizer text, starts real, ends real,
+  url text, discord text, about text, open integer default 1, created real);

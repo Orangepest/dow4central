@@ -302,7 +302,9 @@ export function profileBody(games, cfg, f) {
       return `<li class="finding ${h(x.kind)}"><h3>${h(x.title)}</h3><p>${h(x.detail)}</p>${ev ? `<ul class="ev">${ev}</ul>` : ""}</li>`;
     }).join("")}</ol>`;
   };
-  const caveat = active.length < 5 ? `<p class="caveat">Based on ${active.length} game${active.length === 1 ? "" : "s"}. The read gets steadier with every upload.</p>` : "";
+  const few = active.length < 5;
+  const caveat = "";
+  const wait = `<p class="caveat">Tips appear after 5 full games${f ? " with this faction" : ""}. ${active.length} so far, so ${5 - active.length} more to go. The numbers below already count every game.</p>`;
   const plot = A.plotData(mine, bench, mainFac);
   plot.base = u("/r/");
   const hasBench = plot.metrics.some((m) => m.bench);
@@ -368,7 +370,7 @@ export function profileBody(games, cfg, f) {
       nb >= 10 ? `The bar and number are a percentile against ${nb} games by other players: 50 is typical, higher is better.`
         : `Percentiles appear once there are 10 games by other players to compare with (${nb} so far).`)}</p><div class="areas">${cards}</div></section>`;
   }
-  return `${head}<div class="pgrid"><section class="work"><h2>What to work on</h2>${caveat}${flist(work, "Nothing stands out yet.")}</section>`
-    + `<div class="pside">${plotfig}<section><h2>What's working</h2>${flist(good, "Nothing stands out yet.")}</section></div></div>${perfsec}`
+  return `${head}<div class="pgrid"><section class="work"><h2>What to work on</h2>${few ? wait : caveat + flist(work, "Nothing stands out yet.")}</section>`
+    + `<div class="pside">${plotfig}<section><h2>What's working</h2>${few ? '<p class="mute">Also after 5 games.</p>' : flist(good, "Nothing stands out yet.")}</section></div></div>${perfsec}`
     + `<div class="pgrid2"><section><h2>You against typical</h2>${table}</section>${army}</div>${history}`;
 }

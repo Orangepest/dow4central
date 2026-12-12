@@ -1,6 +1,7 @@
 import { setData, expandLite, newestVersion } from "./lib.js";
 import { tradesHtml, perfHtml, statsBody, profileBody } from "./views.js";
 import { perfRows } from "./stats.js";
+import { h2hHtml } from "./h2h.js";
 
 const $ = (s) => document.querySelector(s);
 let dataP = null, gamesP = null;
@@ -43,8 +44,17 @@ function fail(el, what) {
 async function stats(el) {
   try {
     const [, games] = await Promise.all([loadData(), loadGames()]);
+    if (!games.length) {
+      el.innerHTML = '<div class="stats"><div class="head"><h1>Stats</h1><p class="lede">No games yet on this patch. Faction win rates, matchups, openings and unit picks appear here as replays are uploaded.</p><a class="btn" href="/upload">Upload replays</a></div></div>';
+      el.classList.remove("loading");
+      return;
+    }
     const nv = newestVersion(games.map((g) => g.version));
     el.innerHTML = statsBody(games, el.dataset.patch || "", el.dataset.mode || "", nv);
+    if (games.length < 50) {
+      const hd = el.querySelector(".head");
+      if (hd) hd.insertAdjacentHTML("afterend", `<p class="early"><b>Early numbers from ${games.length} game${games.length === 1 ? "" : "s"}.</b> With this few games, one result can swing a percentage a lot. Treat them as a first look, not a verdict.</p>`);
+    }
     el.classList.remove("loading");
   } catch (e) {
     console.error(e);
@@ -57,7 +67,7 @@ async function profile(el) {
     const cfg = JSON.parse($("#profilecfg").textContent);
     const [, games] = await Promise.all([loadData(), loadGames()]);
     const f = new URLSearchParams(location.search).get("f") || "";
-    el.innerHTML = profileBody(games, cfg, f);
+    el.innerHTML = profileBody(games, cfg, f) + h2hHtml(games, cfg.keys);
     el.classList.remove("loading");
   } catch (e) {
     console.error(e);

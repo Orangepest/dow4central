@@ -69,8 +69,11 @@ export function ago(t) {
   const s = now() - (t || 0);
   if (s < 90) return "just now";
   if (s < 5400) return `${pyRound(s / 60)} min ago`;
-  if (s < 36 * 3600) return `${pyRound(s / 3600)} h ago`;
-  if (s < 21 * 86400) return `${pyRound(s / 86400)} days ago`;
+  if (s < 24 * 3600) return `${pyRound(s / 3600)} h ago`;
+  if (s < 21 * 86400) {
+    const d = Math.max(1, Math.floor(s / 86400));
+    return `${d} day${d === 1 ? "" : "s"} ago`;
+  }
   return dayMonYear(t);
 }
 
@@ -238,10 +241,12 @@ export function playersHtml(players, link = true) {
   return out.join("");
 }
 
+const NORES = '<span class="mute" title="Not recorded. Only surrenders are saved in the replay.">–</span>';
+
 export function resultText(r, players) {
-  if (r.winner_team === null || r.winner_team === undefined) return '<span class="mute">Unknown</span>';
+  if (r.winner_team === null || r.winner_team === undefined) return NORES;
   const win = players.filter((p) => p.team === r.winner_team).map((p) => p.name);
-  return win.length ? `<span class="spoil">${h(win.join(" & "))} won</span>` : '<span class="mute">Unknown</span>';
+  return win.length ? `<span class="spoil">${h(win.join(" & "))} won</span>` : NORES;
 }
 
 export function replayTable(rows, players, ccount, newest, empty = "No replays match.", reviewed = new Set()) {
@@ -252,13 +257,14 @@ export function replayTable(rows, players, ccount, newest, empty = "No replays m
     const rev = reviewed.has(r.id)
       ? `<a class="rev" href="${h(u("/r/" + r.id))}#take"><img src="${h(u("/static/img/logo.jpg"))}" alt="" width="16" height="16">Bikerush reviewed</a>`
       : "";
+    const tour = r.tname ? `<a class="tag" href="${h(u("/t/" + r.tslug))}">${h(r.tname)}${r.t_round ? ", " + h(r.t_round) : ""}</a>` : "";
     const note = r.title || r.source === "ranked"
       ? `<span class="note">${h((r.source === "ranked" ? "Ranked. " : "") + (r.title || ""))}</span>` : "";
-    return `<tr><td class="map"><a href="${h(u("/r/" + r.id))}">${h(r.map)}</a>${rev}${note}</td><td class="players">${playersHtml(ps)}</td><td>${resultText(r, ps)}</td>`
+    return `<tr><td class="map"><a href="${h(u("/r/" + r.id))}">${h(r.map)}</a>${tour}${rev}${note}</td><td class="players">${playersHtml(ps)}</td><td>${resultText(r, ps)}</td>`
       + `<td class="num">${mmss(r.duration)}</td><td class="patch${old ? " old" : ""}" title="${h(r.version)}">${old ? "old patch" : h(verShort(r.version))}</td><td class="num">${ccount.get(r.id) || ""}</td>`
       + `<td class="when"><time datetime="${iso(r.played)}">${h(ago(r.played))}</time></td></tr>`;
   });
-  return '<div class="scroll"><table class="ledger"><thead><tr><th>Map</th><th>Players</th><th>Result</th>'
+  return '<div class="scroll"><table class="ledger"><thead><tr><th>Map</th><th>Players</th><th title="Click a result to reveal it">Result</th>'
     + '<th class="num">Length</th><th>Patch</th><th class="num" title="Comments">Talk</th><th>Played</th>'
     + `</tr></thead><tbody>${body.join("")}</tbody></table></div>`;
 }
