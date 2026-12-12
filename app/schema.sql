@@ -1,6 +1,6 @@
 create table if not exists users(
   steam_id text primary key, name text, avatar text, created real, last_login real,
-  api_token_hash text, banned integer default 0);
+  api_token_hash text, banned integer default 0, bio text, main_faction text, twitch text, youtube text, discord text);
 create table if not exists sessions(
   token_hash text primary key, steam_id text, csrf text, created real, expires real);
 create table if not exists admins(steam_id text primary key);

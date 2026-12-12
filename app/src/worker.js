@@ -194,7 +194,7 @@ ${this.ogTags(title, og)}${this.test ? '<meta name="robots" content="noindex">\n
 <script src="${u("/static/js/pre.js?2")}"></script>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Michroma&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="${u("/static/css/style.css?3")}">
+<link rel="stylesheet" href="${u("/static/css/style.css?5")}">
 </head>
 <body>
 <header class="top"><div class="bar">
@@ -208,7 +208,7 @@ ${this.test ? '<div class="testbar">Preview of the new site. Data here is a copy
 ${body}
 </main>
 <footer class="foot"><div><span>Replays play back in game with <a href="${h(u("/downloads"))}">Dow4Replays or Dow4Observer</a>, on the patch they were recorded on. <a href="${DISCORD}">Discord: Dawn of War IV Tournament Hub</a></span><span>Fan site. Not affiliated with Games Workshop, King Art or Deep Silver.</span></div></footer>
-${script}<script type="module" src="${u("/static/js/client.js?2")}"></script>
+${script}<script type="module" src="${u("/static/js/client.js?3")}"></script>
 </body>
 </html>`;
     return this.send(code, doc);
@@ -1006,7 +1006,7 @@ async function me(C) {
   const body = `<div class="head"><h1>${h(s.name)}</h1><p class="lede">Signed in with Steam as ${h(s.steam_id)}${s.admin ? ", admin" : ""}.</p></div>`
     + `<div class="acct"><form method="post" action="${h(u("/me/refresh"))}"><input type="hidden" name="csrf" value="${h(s.csrf)}"><button>Update name and picture from Steam</button></form>`
     + `<form method="post" action="${h(u("/logout"))}"><input type="hidden" name="csrf" value="${h(s.csrf)}"><button>Sign out</button></form></div>`
-    + `<p><a class="btn" href="${h(u("/u/" + s.steam_id))}">Open your playstyle profile</a></p><h2>Your uploads</h2>${replayTable(rows, players, cc, nv, "You haven't uploaded anything yet.")}`;
+    + `<p><a class="btn" href="${h(u("/u/" + s.steam_id))}">Open your profile</a></p>${profileEdit(s)}<h2>Your uploads</h2>${replayTable(rows, players, cc, nv, "You haven't uploaded anything yet.")}`;
   return C.page("Your account", body);
 }
 
@@ -1089,23 +1089,63 @@ async function player(C, key) {
   return profileShell(C, hit.name, { title: hit.name, keys: [key], avatar: null, extra });
 }
 
+function socialLinks(user) {
+  const out = [];
+  if (user.twitch) out.push(`<a href="https://www.twitch.tv/${h(user.twitch)}" rel="nofollow noopener">Twitch</a>`);
+  if (user.youtube) out.push(`<a href="https://www.youtube.com/@${h(user.youtube)}" rel="nofollow noopener">YouTube</a>`);
+  if (user.discord) out.push(`<span title="Discord username">Discord: ${h(user.discord)}</span>`);
+  return out.join("");
+}
+
 async function steamUser(C, sid) {
-  const [user, k1, k2] = await Promise.all([
+  const [user, k1, k2, up] = await Promise.all([
     C.db.prepare("select * from users where steam_id=?").bind(sid).first(),
     C.db.prepare("select name_key from player_claims where steam_id=?").bind(sid).all(),
     C.db.prepare("select distinct name_key from replay_players where steam_id=?").bind(sid).all(),
+    C.db.prepare("select count(*) as n from replays where uploader_id=?").bind(sid).first(),
   ]);
   if (!user) return C.notFound("No such profile");
   const keys = [...new Set([...k1.results, ...k2.results].map((x) => x.name_key))].sort();
   const s = await C.session();
   const mine = s && s.steam_id === sid;
-  let extra;
-  if (keys.length) {
-    extra = `<p class="claim">In-game names: ${keys.map((k) => `<a href="${h(u("/p/" + quote(k)))}">${h(k)}</a>`).join(", ")}.${mine ? " Claim more from any player page." : ""}</p>`;
-  } else {
-    extra = `<p class="claim">${mine ? "No in-game names claimed yet. Open your name on any replay and press <b>This is me</b>." : "No in-game names claimed yet."}</p>`;
-  }
-  return profileShell(C, user.name, { title: user.name, keys, avatar: user.avatar, extra });
+  const names = keys.length
+    ? `<p class="claim">In-game names: ${keys.map((k) => `<a href="${h(u("/p/" + quote(k)))}">${h(k)}</a>`).join(", ")}.${mine ? " Claim more from any player page." : ""}</p>`
+    : `<p class="claim">${mine ? "No in-game names claimed yet. Open your name on any replay and press <b>This is me</b>. Your stats, record and head to head appear once you do." : "No in-game names claimed yet."}</p>`;
+  const mf = user.main_faction && FACTIONS[user.main_faction] ? `<span class="mainfac">${fac(user.main_faction)}${h(FACTIONS[user.main_faction])} main</span>` : "";
+  const bio = user.bio ? `<div class="bio">${user.bio.split(/\n\s*\n/).map((x) => `<p>${h(x).replace(/\n/g, "<br>")}</p>`).join("")}</div>` : (mine ? '<p class="mute">No bio yet.</p>' : "");
+  const social = socialLinks(user);
+  const edit = mine ? `<a class="btn btn2" href="${h(u("/me#profile"))}">Edit profile</a>` : "";
+  const head = `<div class="uhead">${user.avatar ? `<img class="uav" src="${h(user.avatar.replace(/_medium\.jpg$/, "_full.jpg"))}" alt="" width="112" height="112">` : '<span class="uav none"></span>'}`
+    + `<div class="uinfo"><div class="utop"><h1>${h(user.name)}</h1>${edit}</div><div class="umeta">${mf}<span>Member since ${h(dayMonYear(user.created))}</span>`
+    + `<span>${up.n} upload${up.n === 1 ? "" : "s"}</span><a href="https://steamcommunity.com/profiles/${h(sid)}" rel="nofollow noopener">Steam</a>${social ? `<span class="social">${social}</span>` : ""}</div>${bio}${names}</div></div>`;
+  const cfg = { title: user.name, keys, avatar: null, extra: "", nohead: true };
+  const body = `${head}<div id="profile" class="loading"><p class="lede">Reading games…</p></div>`
+    + `<script type="application/json" id="profilecfg">${jsonScript(cfg)}</script>`;
+  return C.page(user.name + ", DoW4 Central", body, { wide: true, og: { title: user.name + " on DoW4 Central", description: user.bio ? user.bio.slice(0, 160) : `${user.name}'s Dawn of War IV profile: record, factions, head to head.` } });
+}
+
+function profileEdit(s) {
+  const opt = Object.entries(FACTIONS).map(([k, v]) => `<option value="${h(k)}"${s.main_faction === k ? " selected" : ""}>${h(v)}</option>`).join("");
+  return `<section class="tadmin" id="profile"><h2>Your profile</h2><p class="mute small">Shown on your public profile page. Everything is optional.</p>`
+    + `<form method="post" action="${h(u("/me/profile"))}"><input type="hidden" name="csrf" value="${h(s.csrf)}">`
+    + `<label class="full">Bio<textarea name="bio" rows="4" maxlength="500" placeholder="Who you are, what you play, when you stream.">${h(s.bio || "")}</textarea></label>`
+    + `<label>Main faction<select name="main_faction"><option value="">None</option>${opt}</select></label>`
+    + `<label>Twitch username<input name="twitch" maxlength="25" value="${h(s.twitch || "")}" placeholder="bikerush"></label>`
+    + `<label>YouTube handle<input name="youtube" maxlength="40" value="${h(s.youtube || "")}" placeholder="BikeRush"></label>`
+    + `<label>Discord username<input name="discord" maxlength="32" value="${h(s.discord || "")}" placeholder="name"></label>`
+    + `<div class="full"><button type="submit">Save profile</button></div></form></section>`;
+}
+
+async function saveProfile(C, s, f) {
+  const bio = Array.from((f.bio || "").replace(/\r\n/g, "\n").replace(/[\x00-\x08\x0b-\x1f\x7f]/g, "").trim()).slice(0, 500).join("");
+  const mf = f.main_faction && FACTIONS[f.main_faction] ? f.main_faction : null;
+  const twitch = /^[A-Za-z0-9_]{3,25}$/.test((f.twitch || "").trim()) ? f.twitch.trim() : null;
+  let yt = (f.youtube || "").trim().replace(/^https?:\/\/(www\.)?youtube\.com\//i, "").replace(/^@/, "").replace(/\/.*$/, "");
+  yt = /^[A-Za-z0-9._-]{3,30}$/.test(yt) ? yt : null;
+  const dc = /^[a-z0-9_.]{2,32}$/i.test((f.discord || "").trim()) ? f.discord.trim() : null;
+  if (!(await C.rate("profile", s.steam_id, 20, 3600))) return C.text(429, "Too many changes, try again later.");
+  await C.db.prepare("update users set bio=?, main_faction=?, twitch=?, youtube=?, discord=? where steam_id=?").bind(bio || null, mf, twitch, yt, dc, s.steam_id).run();
+  return C.redirect(u("/u/" + s.steam_id));
 }
 
 async function claim(C, key, s, action) {
@@ -1408,6 +1448,7 @@ async function handlePost(C) {
     }
     return claim(C, key, s, m[2]);
   }
+  if (p === "/me/profile") return saveProfile(C, s, f);
   if (p === "/me/refresh") {
     const [name, avatar] = await steamProfile(s.steam_id);
     if (name) await C.db.prepare("update users set name=?, avatar=? where steam_id=?").bind(name, avatar, s.steam_id).run();

@@ -1,7 +1,7 @@
 import { setData, expandLite, newestVersion } from "./lib.js";
 import { tradesHtml, perfHtml, statsBody, profileBody } from "./views.js";
 import { perfRows } from "./stats.js";
-import { h2hHtml } from "./h2h.js";
+import { h2hHtml, overviewHtml } from "./h2h.js";
 
 const $ = (s) => document.querySelector(s);
 let dataP = null, gamesP = null;
@@ -67,7 +67,7 @@ async function profile(el) {
     const cfg = JSON.parse($("#profilecfg").textContent);
     const [, games] = await Promise.all([loadData(), loadGames()]);
     const f = new URLSearchParams(location.search).get("f") || "";
-    el.innerHTML = profileBody(games, cfg, f) + h2hHtml(games, cfg.keys);
+    el.innerHTML = cfg.nohead && !cfg.keys.length ? "" : (cfg.nohead && !f ? overviewHtml(games, cfg.keys) : "") + profileBody(games, cfg, f) + h2hHtml(games, cfg.keys);
     el.classList.remove("loading");
   } catch (e) {
     console.error(e);
