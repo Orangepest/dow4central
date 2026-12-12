@@ -51,3 +51,4 @@ create table if not exists tournaments(
 create table if not exists mod_keys(id integer primary key autoincrement, hash text unique, steam_id text, created real, last_used real, label text);
 create index if not exists mk_steam on mod_keys(steam_id);
 create index if not exists r_fp on replays(fp);
+create table if not exists mod_links(code text primary key, poll text, sid text, t real);

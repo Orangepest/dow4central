@@ -1292,8 +1292,15 @@ async function apiModStart(C) {
   const b = crypto.getRandomValues(new Uint8Array(8));
   const code = Array.from(b, (x) => LINK_ABC[x % LINK_ABC.length]).join("");
   const poll = token(24);
-  await C.env.FILES.put("modlink:" + code, JSON.stringify({ poll: await sha(poll), sid: null, t: now() }), { expirationTtl: 900 });
+  await C.db.batch([
+    C.db.prepare("delete from mod_links where t<?").bind(now() - 900),
+    C.db.prepare("insert into mod_links(code, poll, sid, t) values(?,?,null,?)").bind(code, await sha(poll), now()),
+  ]);
   return C.send(200, { code, poll, url: C.site + "/link?c=" + code, expires: 900 });
+}
+
+async function linkRow(C, code) {
+  return C.db.prepare("select poll, sid, t from mod_links where code=? and t>?").bind(code, now() - 900).first();
 }
 
 async function apiModPoll(C) {
@@ -1305,15 +1312,14 @@ async function apiModPoll(C) {
   }
   const code = String(body.code || "").toUpperCase();
   if (!/^[A-Z0-9]{8}$/.test(code)) return C.send(400, { error: "bad code" });
-  const raw = await C.env.FILES.get("modlink:" + code);
-  if (!raw) return C.send(404, { error: "the link code expired, start again" });
-  const e = JSON.parse(raw);
+  const e = await linkRow(C, code);
+  if (!e) return C.send(404, { error: "the link code expired, start again" });
   if (!safeEq(await sha(String(body.poll || "")), e.poll)) return C.send(403, { error: "bad code" });
   if (!e.sid) return C.send(200, { pending: true });
   const key = token(32);
   const label = clean(String(body.label || "Dawn of War IV"), 60);
   await C.db.prepare("insert into mod_keys(hash, steam_id, created, last_used, label) values(?,?,?,?,?)").bind(await sha(key), e.sid, now(), now(), label).run();
-  await C.env.FILES.delete("modlink:" + code);
+  await C.db.prepare("delete from mod_links where code=?").bind(code).run();
   const u2 = await C.db.prepare("select name from users where steam_id=?").bind(e.sid).first();
   return C.send(200, { key, name: u2 ? u2.name : "", steam_id: e.sid, profile: C.site + "/u/" + e.sid });
 }
@@ -1322,9 +1328,8 @@ async function linkPage(C) {
   const code = String(C.q("c")).toUpperCase();
   const s = await C.session();
   if (!s) return C.redirect(u("/login?next=" + encodeURIComponent("/link?c=" + code)));
-  const raw = /^[A-Z0-9]{8}$/.test(code) ? await C.env.FILES.get("modlink:" + code) : null;
-  if (!raw) return C.page("Link the game", '<div class="head"><h1>Link the game</h1><p class="lede">This link code has expired or was already used. Start again from the game: press F10, then <b>Link account</b>.</p></div>');
-  const e = JSON.parse(raw);
+  const e = /^[A-Z0-9]{8}$/.test(code) ? await linkRow(C, code) : null;
+  if (!e) return C.page("Link the game", '<div class="head"><h1>Link the game</h1><p class="lede">This link code has expired or was already used. Start again from the game: press F10, then <b>Link account</b>.</p></div>');
   if (e.sid) return C.page("Link the game", `<div class="head"><h1>Linked</h1><p class="lede">${e.sid === s.steam_id ? "Done. Go back to the game: it finishes linking by itself within a few seconds." : "This code was already used by another account."}</p></div>`);
   const body = `<div class="head"><h1>Link the game to ${h(s.name)}?</h1><p class="lede">The replay mod on your PC asked to upload replays to your account. Code <b class="mono">${h(code)}</b>: check that it matches the one in the game.</p></div>`
     + `<ul class="plain"><li>Uploads only happen while <b>Auto-upload</b> is on in the game (F10). You can switch it off any time.</li><li>Only matches you play or watch live are uploaded, never games against the AI.</li>`
@@ -1335,13 +1340,9 @@ async function linkPage(C) {
 
 async function linkConfirm(C, s, f) {
   const code = String(f.c || "").toUpperCase();
-  const raw = /^[A-Z0-9]{8}$/.test(code) ? await C.env.FILES.get("modlink:" + code) : null;
-  if (!raw) return C.redirect(u("/link?c=" + code));
-  const e = JSON.parse(raw);
-  if (!e.sid) {
-    e.sid = s.steam_id;
-    await C.env.FILES.put("modlink:" + code, JSON.stringify(e), { expirationTtl: 300 });
-  }
+  const e = /^[A-Z0-9]{8}$/.test(code) ? await linkRow(C, code) : null;
+  if (!e) return C.redirect(u("/link?c=" + code));
+  if (!e.sid) await C.db.prepare("update mod_links set sid=? where code=? and sid is null").bind(s.steam_id, code).run();
   return C.redirect(u("/link?c=" + code));
 }
 
