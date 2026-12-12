@@ -194,7 +194,7 @@ ${this.ogTags(title, og)}${this.test ? '<meta name="robots" content="noindex">\n
 <script src="${u("/static/js/pre.js?2")}"></script>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Michroma&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="${u("/static/css/style.css?5")}">
+<link rel="stylesheet" href="${u("/static/css/style.css?8")}">
 </head>
 <body>
 <header class="top"><div class="bar">
@@ -208,7 +208,7 @@ ${this.test ? '<div class="testbar">Preview of the new site. Data here is a copy
 ${body}
 </main>
 <footer class="foot"><div><span>Replays play back in game with <a href="${h(u("/downloads"))}">Dow4Replays or Dow4Observer</a>, on the patch they were recorded on. <a href="${DISCORD}">Discord: Dawn of War IV Tournament Hub</a></span><span>Fan site. Not affiliated with Games Workshop, King Art or Deep Silver.</span></div></footer>
-${script}<script type="module" src="${u("/static/js/client.js?3")}"></script>
+${script}<script type="module" src="${u("/static/js/client.js?5")}"></script>
 </body>
 </html>`;
     return this.send(code, doc);
@@ -1061,8 +1061,8 @@ async function download(C, rid) {
   return C.send(200, file, "application/octet-stream", { "Content-Disposition": `attachment; filename="${name}"` });
 }
 
-function claimForm(s, key, action, label) {
-  return `<form class="inline" method="post" action="${h(u(`/p/${quote(key)}/${action}`))}"><input type="hidden" name="csrf" value="${h(s.csrf)}">`
+function claimForm(s, key, action, label, next = "") {
+  return `<form class="inline" method="post" action="${h(u(`/p/${quote(key)}/${action}`))}"><input type="hidden" name="csrf" value="${h(s.csrf)}">${next ? `<input type="hidden" name="next" value="${h(next)}">` : ""}`
     + `<button type="submit" class="small">${h(label)}</button></form>`;
 }
 
@@ -1110,23 +1110,35 @@ async function steamUser(C, sid) {
   const mine = s && s.steam_id === sid;
   const names = keys.length
     ? `<p class="claim">In-game names: ${keys.map((k) => `<a href="${h(u("/p/" + quote(k)))}">${h(k)}</a>`).join(", ")}.${mine ? " Claim more from any player page." : ""}</p>`
-    : `<p class="claim">${mine ? "No in-game names claimed yet. Open your name on any replay and press <b>This is me</b>. Your stats, record and head to head appear once you do." : "No in-game names claimed yet."}</p>`;
+    : `<p class="claim">${mine ? "No in-game names claimed yet." : "No in-game names claimed yet."}</p>`;
+  let pick = "";
+  if (mine && keys.length < 10) {
+    const sug = (await C.db.prepare("select rp.name_key, max(rp.name) as name, count(*) as n from replay_players rp join replays r on r.id=rp.replay_id where r.uploader_id=? and rp.name_key not in (select name_key from player_claims) group by rp.name_key order by n desc limit 8").bind(sid).all()).results;
+    if (!keys.length) {
+      pick = `<section class="pick1"><h2>Which player is you?</h2><p>Your profile is built from replays: APM, playstyle, favourite commanders, openings and records. Replays only carry in-game names, so tell the site which name is yours.</p>`
+        + (sug.length ? `<ul class="suglist">${sug.map((x) => `<li><a href="${h(u("/p/" + quote(x.name_key)))}">${h(x.name)}</a><span class="mute">${x.n} game${x.n === 1 ? "" : "s"} in your uploads</span>${claimForm(s, x.name_key, "claim", "This is me", "/u/" + sid)}</li>`).join("")}</ul>`
+          : `<p class="mute">Upload a few of your games first, then pick your name here.</p><p><a class="btn" href="${h(u("/upload"))}">Upload replays</a></p>`)
+        + `<p class="mute small">You can also open your name on any replay and press <b>This is me</b>. Up to 10 names per account, for smurfs and name changes.</p></section>`;
+    } else if (sug.length) {
+      pick = `<details class="more"><summary>Played under another name?</summary><ul class="suglist">${sug.map((x) => `<li><a href="${h(u("/p/" + quote(x.name_key)))}">${h(x.name)}</a><span class="mute">${x.n} game${x.n === 1 ? "" : "s"}</span>${claimForm(s, x.name_key, "claim", "This is me", "/u/" + sid)}</li>`).join("")}</ul></details>`;
+    }
+  }
   const mf = user.main_faction && FACTIONS[user.main_faction] ? `<span class="mainfac">${fac(user.main_faction)}${h(FACTIONS[user.main_faction])} main</span>` : "";
   const bio = user.bio ? `<div class="bio">${user.bio.split(/\n\s*\n/).map((x) => `<p>${h(x).replace(/\n/g, "<br>")}</p>`).join("")}</div>` : (mine ? '<p class="mute">No bio yet.</p>' : "");
   const social = socialLinks(user);
-  const edit = mine ? `<a class="btn btn2" href="${h(u("/me#profile"))}">Edit profile</a>` : "";
+  const edit = mine ? `<a class="btn btn2" href="${h(u("/me#editprofile"))}">Edit profile</a>` : "";
   const head = `<div class="uhead">${user.avatar ? `<img class="uav" src="${h(user.avatar.replace(/_medium\.jpg$/, "_full.jpg"))}" alt="" width="112" height="112">` : '<span class="uav none"></span>'}`
     + `<div class="uinfo"><div class="utop"><h1>${h(user.name)}</h1>${edit}</div><div class="umeta">${mf}<span>Member since ${h(dayMonYear(user.created))}</span>`
     + `<span>${up.n} upload${up.n === 1 ? "" : "s"}</span><a href="https://steamcommunity.com/profiles/${h(sid)}" rel="nofollow noopener">Steam</a>${social ? `<span class="social">${social}</span>` : ""}</div>${bio}${names}</div></div>`;
   const cfg = { title: user.name, keys, avatar: null, extra: "", nohead: true };
-  const body = `${head}<div id="profile" class="loading"><p class="lede">Reading games…</p></div>`
+  const body = `${head}${pick}<div id="profile" class="loading"><p class="lede">Reading games…</p></div>`
     + `<script type="application/json" id="profilecfg">${jsonScript(cfg)}</script>`;
   return C.page(user.name + ", DoW4 Central", body, { wide: true, og: { title: user.name + " on DoW4 Central", description: user.bio ? user.bio.slice(0, 160) : `${user.name}'s Dawn of War IV profile: record, factions, head to head.` } });
 }
 
 function profileEdit(s) {
   const opt = Object.entries(FACTIONS).map(([k, v]) => `<option value="${h(k)}"${s.main_faction === k ? " selected" : ""}>${h(v)}</option>`).join("");
-  return `<section class="tadmin" id="profile"><h2>Your profile</h2><p class="mute small">Shown on your public profile page. Everything is optional.</p>`
+  return `<section class="tadmin" id="editprofile"><h2>Your profile</h2><p class="mute small">Shown on your public profile page. Everything is optional.</p>`
     + `<form method="post" action="${h(u("/me/profile"))}"><input type="hidden" name="csrf" value="${h(s.csrf)}">`
     + `<label class="full">Bio<textarea name="bio" rows="4" maxlength="500" placeholder="Who you are, what you play, when you stream.">${h(s.bio || "")}</textarea></label>`
     + `<label>Main faction<select name="main_faction"><option value="">None</option>${opt}</select></label>`
@@ -1148,7 +1160,7 @@ async function saveProfile(C, s, f) {
   return C.redirect(u("/u/" + s.steam_id));
 }
 
-async function claim(C, key, s, action) {
+async function claim(C, key, s, action, next = "") {
   key = nameKey(key);
   const hit = await C.db.prepare("select name from replay_players where name_key=? limit 1").bind(key).first();
   if (!hit) return C.notFound("No replays for that player");
@@ -1161,7 +1173,7 @@ async function claim(C, key, s, action) {
   } else if (cur && (cur.steam_id === s.steam_id || s.admin)) {
     await C.db.prepare("delete from player_claims where name_key=?").bind(key).run();
   }
-  return C.redirect(u("/p/" + quote(key)));
+  return C.redirect(/^\/u\/\d{17}$/.test(next) ? u(next) : u("/p/" + quote(key)));
 }
 
 async function statsPage(C) {
@@ -1446,7 +1458,7 @@ async function handlePost(C) {
     } catch {
       return C.notFound();
     }
-    return claim(C, key, s, m[2]);
+    return claim(C, key, s, m[2], f.next || "");
   }
   if (p === "/me/profile") return saveProfile(C, s, f);
   if (p === "/me/refresh") {
