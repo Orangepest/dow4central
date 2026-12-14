@@ -19,6 +19,7 @@ const MIN_TICKS = 30 * TPS;
 const MODS = "https://lunarmerlin.net/dow4/";
 const INSTALLER = "https://lunarmerlin.net/dow4/Dow4Mods-Setup-latest.exe";
 const DISCORD = "https://discord.gg/9tcbRabk7x";
+const ADSENSE = "ca-pub-5491953583124992";
 const BR_DISCORD = "https://discord.gg/dY3e8CM6Kx";
 const VIDEOS = [
   ["iqCRuDrTzo0", "Ranked", "Dawn of War 4: vs the world's #1 ranked player"],
@@ -41,8 +42,9 @@ const EXTRAS = [
   ["Replay review", "from £15", "I go through your whole game and tell you what lost it."],
   ["Faction starter pack", "£20", "An opening and a simple game plan for a faction you are picking up."],
 ];
-const CSP = "default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; "
-  + "font-src https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self'; "
+const ADS_SRC = "https://pagead2.googlesyndication.com https://*.googlesyndication.com https://*.doubleclick.net https://*.adtrafficquality.google https://*.google https://www.google.com https://*.gstatic.com https://fundingchoicesmessages.google.com https://www.googletagservices.com https://adservice.google.com";
+const CSP = `default-src 'self'; script-src 'self' ${ADS_SRC}; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; `
+  + `font-src https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' ${ADS_SRC}; frame-src ${ADS_SRC}; `
   + "form-action 'self' https://steamcommunity.com; frame-ancestors 'none'; base-uri 'none'";
 
 class HttpError extends Error {
@@ -145,7 +147,7 @@ class Ctx {
 
   send(code, body, ctype = "text/html; charset=utf-8", extra = {}) {
     const headers = new Headers({
-      "Content-Type": ctype, "X-Content-Type-Options": "nosniff", "Referrer-Policy": "same-origin",
+      "Content-Type": ctype, "X-Content-Type-Options": "nosniff", "Referrer-Policy": "strict-origin-when-cross-origin",
       "Content-Security-Policy": CSP, "Cache-Control": "no-cache",
     });
     if (this.test) headers.set("X-Robots-Tag", "noindex");
@@ -192,6 +194,7 @@ class Ctx {
 <title>${h(title)}</title>
 ${this.ogTags(title, og)}${this.test ? '<meta name="robots" content="noindex">\n' : ""}<link rel="icon" href="${u("/static/img/logo.jpg")}">
 <script src="${u("/static/js/pre.js?2")}"></script>
+${this.test ? "" : `<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${ADSENSE}" crossorigin="anonymous"></script>`}
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Michroma&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="${u("/static/css/style.css?9")}">
@@ -207,7 +210,7 @@ ${who}
 ${this.test ? '<div class="testbar">Preview of the new site. Data here is a copy and may be reset.</div>' : ""}<main class="${wide ? "wide" : ""}">
 ${body}
 </main>
-<footer class="foot"><div><span>Replays play back in game with <a href="${h(u("/downloads"))}">Dow4Replays or Dow4Observer</a>, on the patch they were recorded on. <a href="${DISCORD}">Discord: Dawn of War IV Tournament Hub</a></span><span>Fan site. Not affiliated with Games Workshop, King Art or Deep Silver.</span></div></footer>
+<footer class="foot"><div><span>Replays play back in game with <a href="${h(u("/downloads"))}">Dow4Replays or Dow4Observer</a>, on the patch they were recorded on. <a href="${DISCORD}">Discord: Dawn of War IV Tournament Hub</a></span><span>Fan site. Not affiliated with Games Workshop, King Art or Deep Silver. <a href="${h(u("/privacy"))}">Privacy</a></span></div></footer>
 ${script}<script type="module" src="${u("/static/js/client.js?5")}"></script>
 </body>
 </html>`;
@@ -1184,6 +1187,24 @@ async function claim(C, key, s, action, next = "") {
   return C.redirect(/^\/u\/\d{17}$/.test(next) ? u(next) : u("/p/" + quote(key)));
 }
 
+function privacyPage(C) {
+  const body = `<div class="head"><h1>Privacy</h1><p class="lede">DoW4 Central is a fan-run site for sharing Dawn of War IV replays. This page explains what we store and what third parties do on the site.</p></div>
+<section class="guide">
+<h2>What we store</h2>
+<ul><li><b>Steam sign-in.</b> If you sign in with Steam we store your SteamID, public Steam name and avatar, and a session cookie that keeps you signed in. We never see your Steam password.</li>
+<li><b>Replays and comments.</b> Replays you upload (by hand or through the mod's auto-upload) and comments you post are public on the site. They include the in-game names of the players in each match.</li>
+<li><b>Mod linking.</b> If you link the replay mod to your account, we store a random token for that PC so it can upload replays for you.</li>
+<li><b>Basic logs.</b> Our host, Cloudflare, processes IP addresses to deliver and protect the site. We keep short-lived counters to stop abuse, deleted after two days.</li></ul>
+<h2>Advertising</h2>
+<p>We use Google AdSense to show ads. Google and its partners use cookies to serve ads based on your visits to this and other websites. You can turn off personalised ads in <a href="https://adssettings.google.com" rel="noopener">Google's ad settings</a>, and read how Google uses data at <a href="https://policies.google.com/technologies/partner-sites" rel="noopener">policies.google.com/technologies/partner-sites</a>. Visitors in the UK, EEA and Switzerland are asked for consent before personalised ads are shown.</p>
+<h2>Fonts</h2>
+<p>Fonts load from Google Fonts, which receives your IP address when your browser fetches them.</p>
+<h2>Removing your data</h2>
+<p>To have your account, replays or comments removed, ask in the <a href="${DISCORD}">Discord</a> and we will delete them.</p>
+<p>Last updated 14 December 2026.</p></section>`;
+  return C.page("Privacy", body, { og: { title: "DoW4 Central: privacy", description: "What DoW4 Central stores and how ads work on the site." } });
+}
+
 async function statsPage(C) {
   const n = await C.db.prepare("select count(*) as n from replays where duration>=60").first();
   const body = `<div id="statsroot" class="loading" data-patch="${h(C.q("patch"))}" data-mode="${h(C.q("mode"))}"><div class="stats"><div class="head"><h1>Stats</h1><p class="lede">Reading games…</p></div></div></div>`;
@@ -1506,6 +1527,8 @@ async function handleGet(C) {
   if ((m = /^\/t\/([a-z0-9-]{1,60})$/.exec(p))) return tournamentPage(C, m[1]);
   if (p === "/stats") return statsPage(C);
   if (p === "/corner") return corner(C);
+  if (p === "/privacy") return privacyPage(C);
+  if (p === "/ads.txt") return C.send(200, `google.com, ${ADSENSE.replace("ca-", "")}, DIRECT, f08c47fec0942fa0\n`, "text/plain; charset=utf-8");
   if (p === "/me") return me(C);
   if (p === "/login") return login(C);
   if (p === "/auth/steam") return auth(C);
