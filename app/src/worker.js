@@ -183,6 +183,7 @@ class Ctx {
     };
     const links = [nav("/", "Replays"), nav("/tournaments", "Tournaments"), nav("/stats", "Stats"), nav("/upload", "Upload"), nav("/downloads", "Downloads")]
       .concat(s ? [nav("/u/" + s.steam_id, "Profile")] : [])
+      .concat(s && s.admin ? [nav("/admin", "Admin")] : [])
       .concat([nav("/corner", `<img src="${h(u("/static/img/logo.jpg"))}" alt="" width="22" height="22">Bikerush's corner`, "cornerlink")]).join("");
     const find = path === "/" ? ""
       : `<form class="find" action="${h(u("/"))}" method="get" role="search"><input type="search" name="q" placeholder="Player or map" aria-label="Search replays" value="${h(this.q("q"))}"></form>`;
@@ -197,7 +198,7 @@ ${this.ogTags(title, og)}${this.test ? '<meta name="robots" content="noindex">\n
 ${this.test ? "" : `<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${ADSENSE}" crossorigin="anonymous"></script>`}
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Michroma&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="${u("/static/css/style.css?9")}">
+<link rel="stylesheet" href="${u("/static/css/style.css?10")}">
 </head>
 <body>
 <header class="top"><div class="bar">
@@ -1528,6 +1529,7 @@ async function handleGet(C) {
   if (p === "/stats") return statsPage(C);
   if (p === "/corner") return corner(C);
   if (p === "/privacy") return privacyPage(C);
+  if (p === "/admin" || p.startsWith("/admin/")) return admin(C, p.slice(6));
   if (p === "/ads.txt") return C.send(200, `google.com, ${ADSENSE.replace("ca-", "")}, DIRECT, f08c47fec0942fa0\n`, "text/plain; charset=utf-8");
   if (p === "/me") return me(C);
   if (p === "/login") return login(C);
@@ -1654,3 +1656,152 @@ export default {
     }
   },
 };
+
+const ADM_TABLES = ["users", "replays", "replay_players", "comments", "matches", "match_players", "player_claims", "reviews",
+  "review_requests", "inquiries", "tournaments", "mod_keys", "mod_links", "sessions", "admins", "hits"];
+const ADM_SECRET = /^(token_hash|api_token_hash|csrf|hash|poll|sid|code)$/;
+const ADM_TIME = /^(created|last_login|uploaded|played|expires|edited|updated|started|ended|imported|last_used|starts|ends|t)$/;
+const ADM_PAGE = 50;
+
+async function admGate(C) {
+  const s = await C.session();
+  return s && s.admin ? s : null;
+}
+
+function admNav(here) {
+  const a = (href, label) => `<a href="${h(u(href))}"${here === href ? ' aria-current="page"' : ""}>${label}</a>`;
+  return `<nav class="admnav">${a("/admin", "Overview")}${a("/admin/sql", "SQL")}${ADM_TABLES.map((t) => a("/admin/t/" + t, t)).join("")}</nav>`;
+}
+
+function admCell(col, v, full = false) {
+  if (v === null || v === undefined) return '<span class="mute">null</span>';
+  if (ADM_SECRET.test(col)) return `<span class="mute">${h(String(v).slice(0, 6))}…</span>`;
+  if (ADM_TIME.test(col) && typeof v === "number" && v > 1e9 && v < 1e11) return `<span title="${h(String(v))}">${h(dayMonYearTime(v))}</span>`;
+  const s = String(v);
+  if (!full && s.length > 90) return `${h(s.slice(0, 90))}<span class="mute">… (${s.length})</span>`;
+  if (full && /^[\[{]/.test(s)) {
+    try { return `<pre>${h(JSON.stringify(JSON.parse(s), null, 1))}</pre>`; } catch {}
+  }
+  return full && s.length > 90 ? `<pre>${h(s)}</pre>` : h(s);
+}
+
+function admTable(rows, link) {
+  if (!rows.length) return '<p class="mute">No rows.</p>';
+  const cols = Object.keys(rows[0]).filter((c) => c !== "_rowid");
+  return `<div class="admscroll"><table class="adm"><thead><tr>${link ? "<th></th>" : ""}${cols.map((c) => `<th>${h(c)}</th>`).join("")}</tr></thead><tbody>`
+    + rows.map((r) => `<tr>${link ? `<td><a href="${h(u(link(r)))}">open</a></td>` : ""}${cols.map((c) => `<td>${admCell(c, r[c])}</td>`).join("")}</tr>`).join("")
+    + "</tbody></table></div>";
+}
+
+async function admin(C, rest) {
+  const s = await admGate(C);
+  if (!s) return C.notFound();
+  let m;
+  if (rest === "" || rest === "/") return admOverview(C);
+  if (rest === "/sql") return admSql(C);
+  if ((m = /^\/t\/([a-z_]+)$/.exec(rest)) && ADM_TABLES.includes(m[1])) return admBrowse(C, m[1]);
+  if ((m = /^\/t\/([a-z_]+)\/(\d+)$/.exec(rest)) && ADM_TABLES.includes(m[1])) return admRow(C, m[1], +m[2]);
+  return C.notFound();
+}
+
+async function admOverview(C) {
+  const db = C.db;
+  const counts = await db.batch(ADM_TABLES.map((t) => db.prepare(`select '${t}' as t, count(*) as n from ${t}`)));
+  const tiles = counts.map((r) => r.results[0]).map((r) => `<a class="admtile" href="${h(u("/admin/t/" + r.t))}"><b>${r.n}</b><span>${h(r.t)}</span></a>`).join("");
+  const day = 86400, t0 = Math.floor(now() / day) * day - 13 * day;
+  const [perDay, src, recentR, recentU, recentC, fac, vers, keys] = await db.batch([
+    db.prepare("select cast((uploaded-?)/86400 as int) as d, count(*) as n from replays where uploaded>=? group by d").bind(t0, t0),
+    db.prepare("select coalesce(source,'?') as source, count(*) as n from replays group by source order by n desc"),
+    db.prepare("select r.rowid as _rowid, r.id, r.uploaded, r.map, r.version, r.duration, r.source, u.name as uploader from replays r left join users u on u.steam_id=r.uploader_id order by r.uploaded desc limit 15"),
+    db.prepare("select rowid as _rowid, steam_id, name, created, last_login, banned from users order by created desc limit 15"),
+    db.prepare("select c.rowid as _rowid, c.replay_id, u.name, c.body, c.created, c.deleted from comments c left join users u on u.steam_id=c.steam_id order by c.created desc limit 10"),
+    db.prepare("select faction, count(*) as n, sum(won) as won from replay_players group by faction order by n desc"),
+    db.prepare("select version, count(*) as n from replays group by version order by n desc limit 10"),
+    db.prepare("select k.rowid as _rowid, u.name, k.label, k.created, k.last_used from mod_keys k left join users u on u.steam_id=k.steam_id order by k.last_used desc limit 10"),
+  ]);
+  const byDay = new Map(perDay.results.map((r) => [r.d, r.n]));
+  const days = Array.from({ length: 14 }, (_, i) => ({ t: t0 + i * day, n: byDay.get(i) || 0 }));
+  const max = Math.max(1, ...days.map((d) => d.n));
+  const bars = `<div class="admbars">${days.map((d) => `<div title="${h(ymd(d.t))}: ${d.n}"><i style="height:${Math.round((d.n / max) * 100)}%"></i><span>${d.n}</span><em>${h(ymd(d.t).slice(5))}</em></div>`).join("")}</div>`;
+  const small = (rows) => `<table class="adm">${rows.map((r) => `<tr>${Object.values(r).map((v) => `<td>${h(String(v ?? ""))}</td>`).join("")}</tr>`).join("")}</table>`;
+  const facRows = fac.results.map((r) => ({ faction: r.faction || "?", players: r.n, wins: r.won || 0, winrate: r.n ? Math.round((100 * (r.won || 0)) / r.n) + "%" : "" }));
+  const body = `<div class="head"><h1>Admin</h1><p class="lede">Everything in the database, read-only. Only admins can open these pages.</p></div>${admNav("/admin")}
+<div class="admtiles">${tiles}</div>
+<h2>Uploads, last 14 days</h2>${bars}
+<div class="admgrid"><div><h2>Sources</h2>${small(src.results)}</div><div><h2>Factions</h2>${small(facRows)}</div><div><h2>Versions</h2>${small(vers.results)}</div></div>
+<h2>Latest replays</h2>${admTable(recentR.results, (r) => "/admin/t/replays/" + r._rowid)}
+<h2>Latest users</h2>${admTable(recentU.results, (r) => "/admin/t/users/" + r._rowid)}
+<h2>Latest comments</h2>${admTable(recentC.results, (r) => "/admin/t/comments/" + r._rowid)}
+<h2>Linked PCs (mod auto-upload)</h2>${admTable(keys.results, (r) => "/admin/t/mod_keys/" + r._rowid)}`;
+  return C.page("Admin", body, { wide: true });
+}
+
+async function admCols(C, t) {
+  return (await C.db.prepare(`select name from pragma_table_info('${t}')`).all()).results.map((r) => r.name);
+}
+
+async function admBrowse(C, t) {
+  const cols = await admCols(C, t);
+  const sort = cols.includes(C.q("sort")) ? C.q("sort") : "rowid";
+  const dir = C.q("dir") === "asc" ? "asc" : "desc";
+  const page = Math.max(0, parseInt(C.q("page") || "0", 10) || 0);
+  const q = C.q("q").trim().slice(0, 100);
+  const where = q ? "where " + cols.filter((c) => !ADM_SECRET.test(c)).map((c) => `cast(${c} as text) like ?1`).join(" or ") : "";
+  const bind = q ? ["%" + q + "%"] : [];
+  const total = (await C.db.prepare(`select count(*) as n from ${t} ${where}`).bind(...bind).first()).n;
+  const rows = (await C.db.prepare(`select rowid as _rowid, * from ${t} ${where} order by ${sort} ${dir} limit ${ADM_PAGE} offset ${page * ADM_PAGE}`).bind(...bind).all()).results;
+  const link = (extra) => {
+    const p = new URLSearchParams({ sort, dir, q, page: String(page), ...extra });
+    for (const [k, v] of [...p]) if (!v || (k === "page" && v === "0")) p.delete(k);
+    const s = p.toString();
+    return "/admin/t/" + t + (s ? "?" + s : "");
+  };
+  const head = cols.map((c) => `<a href="${h(u(link({ sort: c, dir: sort === c && dir === "desc" ? "asc" : "desc", page: "0" })))}"${sort === c ? ' class="on"' : ""}>${h(c)}${sort === c ? (dir === "desc" ? " ↓" : " ↑") : ""}</a>`).join(" ");
+  const pages = Math.max(1, Math.ceil(total / ADM_PAGE));
+  const pager = `<p class="admpager">${page > 0 ? `<a href="${h(u(link({ page: String(page - 1) })))}">← newer</a>` : ""}<span>page ${page + 1} of ${pages}, ${total} rows</span>${page + 1 < pages ? `<a href="${h(u(link({ page: String(page + 1) })))}">older →</a>` : ""}</p>`;
+  const body = `<div class="head"><h1>${h(t)}</h1><p class="lede">${total} rows${q ? ` matching “${h(q)}”` : ""}.</p></div>${admNav("/admin/t/" + t)}
+<form class="admfind" method="get" action="${h(u("/admin/t/" + t))}"><input type="search" name="q" value="${h(q)}" placeholder="Search every column" aria-label="Search"><input type="hidden" name="sort" value="${h(sort)}"><input type="hidden" name="dir" value="${h(dir)}"><button>Search</button></form>
+<p class="admsort small">Sort by: ${head}</p>
+${admTable(rows, (r) => "/admin/t/" + t + "/" + r._rowid)}${pager}`;
+  return C.page(t + ", Admin", body, { wide: true });
+}
+
+async function admRow(C, t, rowid) {
+  const r = await C.db.prepare(`select * from ${t} where rowid=?`).bind(rowid).first();
+  if (!r) return C.notFound();
+  const extra = [];
+  if (t === "replays") extra.push(`<a class="btn" href="${h(u("/r/" + r.id))}">Open on the site</a>`, `<a class="btn btn2" href="${h(u("/admin/t/replay_players?q=" + quote(r.id)))}">Players</a>`, `<a class="btn btn2" href="${h(u("/admin/t/comments?q=" + quote(r.id)))}">Comments</a>`);
+  if (t === "users") extra.push(`<a class="btn" href="${h(u("/u/" + r.steam_id))}">Profile</a>`, `<a class="btn btn2" href="https://steamcommunity.com/profiles/${h(r.steam_id)}" rel="noopener">Steam</a>`, `<a class="btn btn2" href="${h(u("/admin/t/replays?q=" + quote(r.steam_id)))}">Their uploads</a>`);
+  const rows = Object.entries(r).map(([k, v]) => `<tr><th>${h(k)}</th><td>${admCell(k, v, true)}</td></tr>`).join("");
+  const body = `<div class="head"><h1>${h(t)} #${rowid}</h1></div>${admNav("/admin/t/" + t)}<p class="admbtns">${extra.join(" ")}</p><table class="adm admrow">${rows}</table>`;
+  return C.page(`${t} #${rowid}, Admin`, body, { wide: true });
+}
+
+async function admSql(C) {
+  const sql = C.q("q").trim().slice(0, 4000);
+  let out = "";
+  if (sql) {
+    const body = sql.replace(/;\s*$/, "");
+    if (!/^(select|with)\b/i.test(body) || body.includes(";") || /\b(insert|update|delete|drop|alter|replace|create|attach|detach|pragma|vacuum|reindex)\b/i.test(body)) {
+      out = '<p class="flash">Only a single read-only SELECT is allowed here.</p>';
+    } else {
+      try {
+        const t = Date.now();
+        const res = await C.db.prepare(body).all();
+        const rows = (res.results || []).slice(0, 1000);
+        out = `<p class="mute small">${res.results.length} rows in ${Date.now() - t} ms${res.results.length > 1000 ? ", first 1000 shown" : ""}.</p>${admTable(rows, null)}`;
+      } catch (e) {
+        out = `<p class="flash">${h(String(e.message || e))}</p>`;
+      }
+    }
+  }
+  const examples = [
+    "select name, count(*) n from replay_players group by name_key order by n desc limit 25",
+    "select map, count(*) n, avg(duration)/60 mins from replays group by map order by n desc",
+    "select faction, commander, count(*) n, avg(won) wr from replay_players group by faction, commander order by n desc",
+  ].map((e) => `<li><a href="${h(u("/admin/sql?q=" + quote(e)))}"><code>${h(e)}</code></a></li>`).join("");
+  const body = `<div class="head"><h1>SQL</h1><p class="lede">Read-only queries against the live database. Tables: ${ADM_TABLES.join(", ")}.</p></div>${admNav("/admin/sql")}
+<form class="admsql" method="get" action="${h(u("/admin/sql"))}"><textarea name="q" rows="5" spellcheck="false" aria-label="SQL">${h(sql)}</textarea><button type="submit">Run</button></form>
+${out}<h2>Examples</h2><ul class="small">${examples}</ul>`;
+  return C.page("SQL, Admin", body, { wide: true });
+}

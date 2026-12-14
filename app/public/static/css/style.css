@@ -632,3 +632,33 @@ details.more summary{cursor:pointer;color:var(--mute)}
 ul.plain{padding-left:20px;margin:0 0 20px}
 ul.plain li{margin:4px 0}
 .mono{font-family:'IBM Plex Mono',monospace;letter-spacing:.08em}
+.admnav{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 22px;padding:10px 0;border-top:2px solid var(--ink);border-bottom:1px solid var(--rule)}
+.admnav a{font-size:13px;text-decoration:none;color:var(--mute);border:1px solid var(--rule);padding:3px 9px;border-radius:2px;font-family:'IBM Plex Mono',ui-monospace,monospace}
+.admnav a:hover,.admnav a[aria-current]{color:var(--ink);border-color:var(--ink)}
+.admtiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px}
+.admtile{display:flex;flex-direction:column;gap:2px;padding:12px 14px;background:var(--panel);border:1px solid var(--rule);text-decoration:none}
+.admtile:hover{border-color:var(--ink)}
+.admtile b{font-size:26px;font-family:'IBM Plex Mono',ui-monospace,monospace;line-height:1}
+.admtile span{font-size:13px;color:var(--mute)}
+.admgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:0 28px}
+.admbars{display:grid;grid-template-columns:repeat(14,1fr);gap:4px;height:150px;align-items:end;padding:10px 0}
+.admbars div{display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%;gap:3px}
+.admbars i{display:block;width:100%;background:var(--ink);opacity:.8;min-height:1px}
+.admbars span{font-size:12px;font-family:'IBM Plex Mono',ui-monospace,monospace}
+.admbars em{font-size:11px;color:var(--mute);font-style:normal}
+.admscroll{overflow-x:auto;border:1px solid var(--rule)}
+table.adm{border-collapse:collapse;font-size:13px;width:100%}
+table.adm th,table.adm td{text-align:left;padding:5px 9px;border-bottom:1px solid var(--rule2);vertical-align:top;white-space:nowrap}
+table.adm th{font-family:'IBM Plex Mono',ui-monospace,monospace;font-weight:600;color:var(--mute);background:var(--panel)}
+table.adm tr:hover td{background:var(--panel)}
+table.admrow td{white-space:normal;overflow-wrap:anywhere}
+table.admrow th{width:170px}
+table.adm pre{margin:0;max-height:480px;overflow:auto;font-size:12px;white-space:pre-wrap}
+.admfind{display:flex;gap:8px;max-width:520px}
+.admsort a{text-decoration:none;color:var(--mute);margin-right:6px;font-family:'IBM Plex Mono',ui-monospace,monospace;font-size:12px}
+.admsort a.on{color:var(--ink);font-weight:600}
+.admpager{display:flex;gap:18px;justify-content:center;color:var(--mute);font-size:14px}
+.admsql{display:grid;gap:8px;max-width:900px}
+.admsql textarea{font-family:'IBM Plex Mono',ui-monospace,monospace;font-size:14px}
+.admsql button{justify-self:start}
+.admbtns{display:flex;gap:8px;flex-wrap:wrap}
