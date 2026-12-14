@@ -193,16 +193,16 @@ class Ctx {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${h(title)}</title>
-${this.ogTags(title, og)}${this.test ? '<meta name="robots" content="noindex">\n' : ""}<link rel="icon" href="${u("/static/img/logo.jpg")}">
+${this.ogTags(title, og)}${this.test ? '<meta name="robots" content="noindex">\n' : ""}<link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48"><link rel="icon" type="image/png" sizes="64x64" href="${u("/static/img/dow4-64.png")}"><link rel="apple-touch-icon" href="${u("/static/img/dow4-180.png")}">
 <script src="${u("/static/js/pre.js?2")}"></script>
 ${this.test ? "" : `<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${ADSENSE}" crossorigin="anonymous"></script>`}
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Michroma&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="${u("/static/css/style.css?10")}">
+<link rel="stylesheet" href="${u("/static/css/style.css?11")}">
 </head>
 <body>
 <header class="top"><div class="bar">
-<a class="brand" href="${u("/")}">DoW4<span>/</span>central</a>
+<a class="brand" href="${u("/")}"><img src="${u("/static/img/dow4-64.png")}" alt="" width="32" height="32">DoW4<span>/</span>central</a>
 <input type="checkbox" id="menuck" class="menuck" aria-label="Menu"><label for="menuck" class="menubtn">Menu</label>
 <nav>${links}</nav>
 ${find}

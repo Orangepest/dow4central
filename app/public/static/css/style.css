@@ -662,3 +662,5 @@ table.adm pre{margin:0;max-height:480px;overflow:auto;font-size:12px;white-space
 .admsql textarea{font-family:'IBM Plex Mono',ui-monospace,monospace;font-size:14px}
 .admsql button{justify-self:start}
 .admbtns{display:flex;gap:8px;flex-wrap:wrap}
+.brand{display:inline-flex;align-items:center;gap:9px}
+.brand img{width:32px;height:32px;border-radius:5px;flex:none}
