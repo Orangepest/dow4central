@@ -1,4 +1,4 @@
-import { setData, expandLite, newestVersion } from "./lib.js";
+import { setData, expandLite, newestVersion, TPS } from "./lib.js";
 import { tradesParts, rosterFill, boFill, perfHtml, statsBody, profileBody } from "./views.js";
 import { perfRows } from "./stats.js";
 import { h2hHtml } from "./h2h.js";
@@ -118,8 +118,17 @@ async function trades(el) {
     pane("squads", parts ? parts.squads : "");
     pane("matrix", parts ? parts.matrix : "");
     boFill(document.querySelector(".orders"), parts ? parts.summ : null);
-    if (parts && parts.summ) rosterFill(document.querySelector(".roster"), parts.summ);
-    else for (const x of document.querySelectorAll(".roster .rk")) x.remove();
+    if (parts && parts.summ) {
+      rosterFill(document.querySelector(".roster"), parts.summ);
+      const conv = (m) => Object.fromEntries([...m.entries()].map(([k, v]) => [k, v.map(([t, x]) => [t / TPS, x])]));
+      const detail = { curve: conv(parts.summ.curve), lcurve: conv(parts.summ.lcurve) };
+      window.__drKills = detail;
+      document.dispatchEvent(new CustomEvent("dr:kills", { detail }));
+    }
+    else {
+      for (const x of document.querySelectorAll(".roster .rk")) x.remove();
+      for (const x of document.querySelectorAll(".roster .rdet")) x.innerHTML = '<p class="mute">This replay has no kill log, so there are no per-unit combat numbers.</p>';
+    }
   } catch (e) {
     console.error(e);
     for (const n of ["trades", "squads", "matrix"]) pane(n, "");
@@ -147,9 +156,9 @@ function tabs() {
 const prof = $("#profile");
 if (prof) {
   await profile(prof);
-  await import("./app.js?3");
+  await import("./app.js?4");
 } else {
-  import("./app.js?3");
+  import("./app.js?4");
   const st = $("#statsroot");
   if (st) stats(st);
   tabs();

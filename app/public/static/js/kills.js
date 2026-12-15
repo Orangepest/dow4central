@@ -112,6 +112,7 @@ export function summarize(meta) {
   const matrixKeys = new Map();
   const other = new DefaultMap(() => [0, zero()]);
   const curve = new DefaultMap(() => []);
+  const lcurve = new DefaultMap(() => []);
   for (let [t, kind, vs, vslot, asq, aslot, w, ab] of k.kills) {
     const v = squads.get(vs);
     const a = squads.get(asq);
@@ -137,6 +138,7 @@ export function summarize(meta) {
       }
     }
     const vsSide = sides.get(vslot);
+    if (vsSide !== undefined && kind !== 2) lcurve.at(vslot).push([t, total(val)]);
     if (vsSide !== undefined) {
       if (kind === 2) vsSide.stl += 1;
       else if (kind === 3) {
@@ -231,7 +233,7 @@ export function summarize(meta) {
     from: k.from / TPS, to: k.to / TPS, mod: k.mod || "",
     sides, squads: sorted,
     matrix: [...matrix.entries()].map(([key, [n, v]]) => [...matrixKeys.get(key), n, v]),
-    curve,
+    curve, lcurve,
   };
 }
 

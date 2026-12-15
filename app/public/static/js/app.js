@@ -59,19 +59,7 @@ const fig = $("#tapefig"), dataEl = $("#tapedata");
 if (fig && dataEl) {
   const D = JSON.parse(dataEl.textContent);
   const dur = Math.max(D.duration, 30);
-  const P = D.players.map(p => {
-    let v = 0, n = 0;
-    const steps = [[0, 0, 0]];
-    const ev = p.events.slice().sort((a, b) => a[0] - b[0]);
-    for (const [t, k, , val] of ev) {
-      if (k === "unit") { v += val || 0; n++; }
-      else if (k === "lost") { v = Math.max(0, v - (val || 0)); n = Math.max(0, n - 1); }
-      else continue;
-      steps.push([t, v, n]);
-    }
-    steps.push([dur, v, n]);
-    return { ...p, ev, steps, peak: Math.max(...steps.map(s => s[1])) };
-  });
+  const P = D.players.map(p => ({ ...p, ev: p.events.slice().sort((a, b) => a[0] - b[0]), on: true }));
   const teams = [...new Set(P.map(p => p.team))];
   const used = new Map();
   for (const p of P) {
@@ -80,45 +68,118 @@ if (fig && dataEl) {
     used.set(ti, k + 1);
     p.col = `pc${Math.min(ti, 2)}${Math.min(k, 2)}`;
   }
-  if (fig.previousElementSibling && !fig.previousElementSibling.classList.contains("plegend")) {
-    fig.insertAdjacentHTML("beforebegin", `<div class="plegend">${teams.map(t => P.filter(p => p.team === t).map(p => `<span class="${p.col}"><i></i>${esc(p.name)}</span>`).join("")).join('<em class="vs">vs</em>')}</div>`);
-  }
-  const at = (p, t) => { let v = [0, 0]; for (const s of p.steps) { if (s[0] > t) break; v = [s[1], s[2]]; } return v; };
-  const kfmt = v => v >= 1000 ? (v / 1000).toFixed(v % 1000 ? 1 : 0).replace(/\.0$/, "") + "k" : String(Math.round(v));
+  const ST = { metric: "value", view: "players", rows: true, kinds: { unit: true, research: true, strat: true, lost: true, cap: true }, from: 0, to: dur };
+  let K = window.__drKills || null;
+  const METRICS = [["value", "Army value"], ["squads", "Squads alive"], ["killed", "Damage dealt"], ["lost", "Value lost"]];
+  const KINDS = [["unit", "Squads"], ["research", "Research"], ["strat", "Stratagems"], ["lost", "Losses"], ["cap", "Points"]];
+  const kfmt = v => v >= 1000 ? (v / 1000).toFixed(1).replace(/\.0$/, "") + "k" : String(Math.round(v));
   const cfmt = v => Math.round(v).toLocaleString("en-US");
-  let mark = null, cursor = null, G = null;
+  const unitWord = () => ST.metric === "squads" ? "squads" : ST.metric === "value" ? "in the field" : ST.metric === "killed" ? "dealt" : "lost";
+
+  const stepsOf = p => {
+    const out = [[0, 0]];
+    if (ST.metric === "value" || ST.metric === "squads") {
+      let v = 0, n = 0;
+      for (const [t, k, , val] of p.ev) {
+        if (k === "unit") { v += val || 0; n++; }
+        else if (k === "lost") { v = Math.max(0, v - (val || 0)); n = Math.max(0, n - 1); }
+        else continue;
+        out.push([t, ST.metric === "squads" ? n : v]);
+      }
+    } else if (K) {
+      const src = (ST.metric === "killed" ? K.curve : K.lcurve)[p.slot] || [];
+      let v = 0;
+      for (const [t, val] of src.slice().sort((a, b) => a[0] - b[0])) { v += val; out.push([t, v]); }
+    }
+    return out;
+  };
+  const at = (steps, t) => { let v = 0; for (const s of steps) { if (s[0] > t) break; v = s[1]; } return v; };
+  const series = () => {
+    const vis = P.filter(p => p.on);
+    if (ST.view === "players") return vis.map(p => ({ name: p.name, col: p.col, steps: stepsOf(p), who: [p] }));
+    return teams.map((t, i) => {
+      const ms = vis.filter(p => p.team === t);
+      if (!ms.length) return null;
+      const all = ms.map(stepsOf);
+      const ts = [...new Set(all.flatMap(s => s.map(x => x[0])))].sort((a, b) => a - b);
+      return { name: ms.map(p => p.name).join(" + "), col: `pc${Math.min(i, 2)}0`, steps: ts.map(t2 => [t2, all.reduce((s, st) => s + at(st, t2), 0)]), who: ms };
+    }).filter(Boolean);
+  };
+
+  const needK = m => m === "killed" || m === "lost";
+  const ctl = document.createElement("div");
+  ctl.className = "tctl";
+  fig.before(ctl);
+  const renderCtl = () => {
+    const seg = (key, opts, cur) => `<div class="seg" role="group">${opts.map(([k, l]) => `<button type="button" data-${key}="${k}" aria-pressed="${k === cur}"${needK(k) && !K ? ' disabled title="Needs a kill log in the replay"' : ""}>${l}</button>`).join("")}</div>`;
+    ctl.innerHTML = `<div class="tctl-row">${seg("metric", METRICS, ST.metric)}${seg("view", [["players", "Players"], ["teams", "Teams"]], ST.view)}`
+      + `<button type="button" class="zreset" data-zoom${ST.from > 0 || ST.to < dur ? "" : " hidden"}>Reset zoom ${mmss(ST.from)}–${mmss(ST.to)}</button></div>`
+      + `<div class="tctl-row"><div class="plegend">${teams.map(t => P.filter(p => p.team === t).map(p => `<button type="button" class="${p.col}${p.on ? "" : " off"}" data-pl="${P.indexOf(p)}" aria-pressed="${p.on}" title="Show or hide ${esc(p.name)}"><i></i>${esc(p.name)}</button>`).join("")).join('<em class="vs">vs</em>')}</div>`
+      + `<div class="seg kinds" role="group"><button type="button" data-rows aria-pressed="${ST.rows}">Event rows</button>${KINDS.map(([k, l]) => `<button type="button" data-kind="${k}" aria-pressed="${ST.kinds[k]}"${ST.rows ? "" : " disabled"}>${l}</button>`).join("")}</div></div>`
+      + `<p class="tctl-hint">Click a name to hide it. Drag across the chart to zoom, double-click to reset.</p>`;
+  };
+  ctl.addEventListener("click", e => {
+    const b = e.target.closest("button");
+    if (!b || b.disabled) return;
+    if (b.dataset.metric) ST.metric = b.dataset.metric;
+    else if (b.dataset.view) ST.view = b.dataset.view;
+    else if (b.dataset.pl !== undefined) { const p = P[+b.dataset.pl]; p.on = !p.on; if (!P.some(x => x.on)) p.on = true; }
+    else if (b.hasAttribute("data-rows")) ST.rows = !ST.rows;
+    else if (b.dataset.kind) ST.kinds[b.dataset.kind] = !ST.kinds[b.dataset.kind];
+    else if (b.hasAttribute("data-zoom")) { ST.from = 0; ST.to = dur; }
+    renderCtl();
+    draw();
+  });
+  const onKills = k => { K = k; renderCtl(); };
+  document.addEventListener("dr:kills", e => onKills(e.detail));
+
+  let mark = null, cursor = null, G = null, drag = null, dragged = false;
+  const kindOf = k => k === "req" || k === "power" ? "cap" : k;
 
   const draw = () => {
-    const W = fig.clientWidth, H = fig.clientHeight;
+    const W = fig.clientWidth;
+    const S = series();
+    const rowsP = ST.rows ? P.filter(p => p.on) : [];
+    const laneH = 22, gap = 6, xb = 22, mt = 8, mr = 8;
+    const H = Math.max(260, (ST.rows ? 230 : 300) + rowsP.length * (laneH + gap));
+    fig.style.height = H + "px";
     const longest = Math.max(...P.map(p => p.name.length), 3);
     const roomy = W >= 560;
-    const laneH = 22, gap = 6, ml = roomy ? Math.min(130, Math.max(40, longest * 7.6 + 18)) : 30, mr = 8, mt = 8, xb = 22;
-    const lanesTop = H - xb - P.length * (laneH + gap);
+    const ml = roomy ? Math.min(130, Math.max(46, longest * 7.6 + 18)) : 38;
+    const lanesTop = H - xb - rowsP.length * (laneH + gap);
     const ch = lanesTop - mt - 14;
-    const ymax = Math.max(200, ...P.map(p => p.peak));
-    const ystep = [100, 200, 250, 500, 1000, 2000, 2500, 5000, 10000].find(s => ymax / s <= Math.max(2, Math.floor(ch / 34))) || 10000;
+    const span = ST.to - ST.from;
+    const inR = s => s.filter(x => x[0] <= ST.to);
+    const ymax = Math.max(ST.metric === "squads" ? 4 : 200, ...S.map(s => Math.max(...inR(s.steps).filter(x => x[0] >= ST.from).map(x => x[1]), at(s.steps, ST.from))));
+    const steps = ST.metric === "squads" ? [1, 2, 5, 10, 20] : [100, 200, 250, 500, 1000, 2000, 2500, 5000, 10000, 20000];
+    const ystep = steps.find(s => ymax / s <= Math.max(2, Math.floor(ch / 34))) || steps[steps.length - 1];
     const top = Math.ceil(ymax / ystep) * ystep;
-    const x = t => ml + (W - ml - mr) * t / dur;
+    const x = t => ml + (W - ml - mr) * (t - ST.from) / span;
     const y = v => mt + ch - ch * v / top;
-    const xstep = [60, 120, 300, 600, 900, 1800].find(s => (W - ml - mr) / (dur / s) >= 64) || 1800;
-    let s = "";
-    for (let v = 0; v <= top; v += ystep) s += `<line class="${v ? "ax" : "ax0"}" x1="${ml}" x2="${W - mr}" y1="${y(v)}" y2="${y(v)}"/><text x="${ml - 6}" y="${y(v) + 4}" text-anchor="end">${kfmt(v)}</text>`;
-    for (let t = 0; t <= dur; t += xstep) s += `<line class="ax" x1="${x(t)}" x2="${x(t)}" y1="${mt + ch}" y2="${H - xb + 2}"/><text x="${x(t)}" y="${H - 5}" text-anchor="${t ? "middle" : "start"}">${mmss(t)}</text>`;
-    for (const p of P) {
+    const xstep = [10, 15, 30, 60, 120, 300, 600, 900, 1800].find(s => (W - ml - mr) / (span / s) >= 64) || 1800;
+    let s = `<defs><clipPath id="tclip"><rect x="${ml}" y="0" width="${W - ml - mr}" height="${H}"/></clipPath></defs>`;
+    for (let v = 0; v <= top; v += ystep) s += `<line class="${v ? "ax" : "ax0"}" x1="${ml}" x2="${W - mr}" y1="${y(v)}" y2="${y(v)}"/><text x="${ml - 6}" y="${y(v) + 4}" text-anchor="end">${ST.metric === "squads" ? v : kfmt(v)}</text>`;
+    for (let t = Math.ceil(ST.from / xstep) * xstep; t <= ST.to; t += xstep) s += `<line class="ax" x1="${x(t)}" x2="${x(t)}" y1="${mt + ch}" y2="${H - xb + 2}"/><text x="${x(t)}" y="${H - 5}" text-anchor="${t > ST.from ? "middle" : "start"}">${mmss(t)}</text>`;
+    s += '<g clip-path="url(#tclip)">';
+    for (const ser of S) {
       let d = `M${x(0)},${y(0)}`;
-      for (let i = 1; i < p.steps.length; i++) d += `H${x(p.steps[i][0])}V${y(p.steps[i][1])}`;
-      if (P.length <= 2) s += `<path class="ar ${p.col}" d="${d}V${y(0)}Z"/>`;
-      s += `<path class="ln ${p.col}" d="${d}"/>`;
+      for (let i = 1; i < ser.steps.length; i++) d += `H${x(ser.steps[i][0])}V${y(ser.steps[i][1])}`;
+      d += `H${x(dur)}`;
+      if (S.length <= 2) s += `<path class="ar ${ser.col}" d="${d}V${y(0)}Z"/>`;
+      s += `<path class="ln ${ser.col}" d="${d}"/>`;
     }
-    const labels = P.map(p => ({ p, v: p.steps[p.steps.length - 1][1], ly: y(p.steps[p.steps.length - 1][1]) - 6 })).sort((a, b) => a.ly - b.ly);
+    s += "</g>";
+    const labels = S.map(ser => { const v = at(ser.steps, ST.to); return { ser, v, ly: y(v) - 6 }; }).sort((a, b) => a.ly - b.ly);
     for (let i = 1; i < labels.length; i++) labels[i].ly = Math.max(labels[i].ly, labels[i - 1].ly + 15);
     const over = labels.length ? labels[labels.length - 1].ly - (mt + ch - 4) : 0;
     if (over > 0) for (const l of labels) l.ly -= over;
-    for (const l of labels) s += `<text class="end ${l.p.col}" x="${W - mr}" y="${l.ly}" text-anchor="end">${esc(l.p.name)} ${cfmt(l.v)}</text>`;
-    P.forEach((p, i) => {
-      const ly = lanesTop + i * (laneH + gap), mid = ly + laneH / 2, f = esc(p.faction || "none");
+    for (const l of labels) s += `<text class="end ${l.ser.col}" x="${W - mr}" y="${l.ly}" text-anchor="end">${esc(l.ser.name)} ${cfmt(l.v)}</text>`;
+    if (!S.length || (needK(ST.metric) && !K)) s += `<text x="${(ml + W) / 2}" y="${mt + ch / 2}" text-anchor="middle">${K ? "Nothing to show" : "Loading the kill log…"}</text>`;
+    rowsP.forEach((p, i) => {
+      const ly = lanesTop + i * (laneH + gap), mid = ly + laneH / 2;
       s += `<rect class="lane" x="${ml}" y="${ly}" width="${W - ml - mr}" height="${laneH}"/><rect class="ar2 ${p.col}" x="${ml - 6}" y="${ly}" width="3" height="${laneH}"/>`;
       for (const [t, k, label] of p.ev) {
+        if (t < ST.from || t > ST.to || !ST.kinds[kindOf(k)]) continue;
         const X = x(t);
         const tip = `<title>${mmss(t)} ${esc(label || k)}</title>`;
         if (k === "unit") s += `<line class="tk rdy" x1="${X}" x2="${X}" y1="${ly + 3}" y2="${mid + 2}">${tip}</line>`;
@@ -130,8 +191,8 @@ if (fig && dataEl) {
       s += roomy ? `<text class="lname out" x="${ml - 10}" y="${mid + 4}" text-anchor="end">${esc(p.name)}</text>` : `<text class="lname" x="${ml + 6}" y="${mid + 4}">${esc(p.name)}</text>`;
     });
     s += `<g id="over"></g>`;
-    fig.innerHTML = `<svg xmlns="${NS}" role="img" aria-label="Army value on the field over time for each player, with build events below">${s}</svg>`;
-    G = { W, H, x, y, ml, mr, mt, ch, lanesTop };
+    fig.innerHTML = `<svg xmlns="${NS}" role="img" aria-label="${esc(METRICS.find(m => m[0] === ST.metric)[1])} over time for each player, with build events below">${s}</svg>`;
+    G = { W, H, x, y, ml, mr, mt, ch, lanesTop, S };
     overlay();
   };
 
@@ -139,15 +200,19 @@ if (fig && dataEl) {
     const g = $("#over", fig);
     if (!g || !G) return;
     let s = "";
-    if (mark != null) s += `<line class="mark" x1="${G.x(mark)}" x2="${G.x(mark)}" y1="${G.mt}" y2="${G.H - 22}"/>`;
-    if (cursor != null) {
+    if (drag && dragged) {
+      const a = G.x(Math.min(drag.t0, drag.t1)), b = G.x(Math.max(drag.t0, drag.t1));
+      s += `<rect class="zsel" x="${a}" y="${G.mt}" width="${b - a}" height="${G.H - 22 - G.mt}"/>`;
+    }
+    if (mark != null && mark >= ST.from && mark <= ST.to) s += `<line class="mark" x1="${G.x(mark)}" x2="${G.x(mark)}" y1="${G.mt}" y2="${G.H - 22}"/>`;
+    if (cursor != null && !dragged) {
       const X = G.x(cursor);
       s += `<line class="cursor" x1="${X}" x2="${X}" y1="${G.mt}" y2="${G.H - 22}"/>`;
       const rows = [mmss(cursor)];
-      for (const p of P) {
-        const near = p.ev.filter(e => Math.abs(e[0] - cursor) <= 6 && e[1] !== "lost" && e[1] !== "req" && e[1] !== "power").map(e => e[2]).slice(0, 2);
-        const [av, an] = at(p, cursor);
-        rows.push(`${p.name}: ${cfmt(av)} in ${an} squad${an === 1 ? "" : "s"}${near.length ? ", " + near.join(", ") : ""}`);
+      for (const ser of G.S) {
+        const near = ser.who.flatMap(p => p.ev.filter(e => Math.abs(e[0] - cursor) <= 6 && e[1] !== "lost" && e[1] !== "req" && e[1] !== "power").map(e => e[2])).slice(0, 2);
+        const v = at(ser.steps, cursor);
+        rows.push(`${ser.name}: ${cfmt(v)} ${unitWord()}${near.length ? ", " + near.join(", ") : ""}`);
       }
       const w = Math.min(G.W - 20, Math.max(...rows.map(r => r.length)) * 7.2 + 20), hh = rows.length * 18 + 10;
       const bx = X + 12 + w > G.W ? X - 12 - w : X + 12;
@@ -160,10 +225,27 @@ if (fig && dataEl) {
 
   const tAt = e => {
     const r = fig.getBoundingClientRect();
-    return Math.max(0, Math.min(dur, (e.clientX - r.left - G.ml) / (r.width - G.ml - G.mr) * dur));
+    return Math.max(ST.from, Math.min(ST.to, ST.from + (e.clientX - r.left - G.ml) / (r.width - G.ml - G.mr) * (ST.to - ST.from)));
   };
-  fig.addEventListener("pointermove", e => { if (G) { cursor = tAt(e); overlay(); } });
+  fig.addEventListener("pointerdown", e => { if (G && e.button === 0) { drag = { t0: tAt(e), t1: tAt(e), x0: e.clientX }; dragged = false; } });
+  fig.addEventListener("pointermove", e => {
+    if (!G) return;
+    cursor = tAt(e);
+    if (drag) { drag.t1 = cursor; if (Math.abs(e.clientX - drag.x0) > 8) dragged = true; }
+    overlay();
+  });
+  window.addEventListener("pointerup", () => {
+    if (drag && dragged) {
+      const a = Math.min(drag.t0, drag.t1), b = Math.max(drag.t0, drag.t1);
+      if (b - a >= 5) { ST.from = a; ST.to = b; renderCtl(); }
+      drag = null;
+      setTimeout(() => { dragged = false; draw(); }, 0);
+      return;
+    }
+    drag = null;
+  });
   fig.addEventListener("pointerleave", () => { cursor = null; overlay(); });
+  fig.addEventListener("dblclick", () => { ST.from = 0; ST.to = dur; renderCtl(); draw(); });
 
   const focusTime = (t, scroll) => {
     mark = t; overlay();
@@ -180,7 +262,7 @@ if (fig && dataEl) {
   };
 
   fig.addEventListener("click", e => {
-    if (!G) return;
+    if (!G || dragged) return;
     const t = tAt(e);
     focusTime(t, false);
     const ta = $("#say");
@@ -203,8 +285,10 @@ if (fig && dataEl) {
     focusTime(+a.dataset.t, true);
   });
 
-  const ro = new ResizeObserver(draw);
-  ro.observe(fig);
+  renderCtl();
+  const ro = new ResizeObserver(() => draw());
+  ro.observe(ctl.parentElement);
+  draw();
   const m = location.hash.match(/^#t=(\d+)/);
   if (m) setTimeout(() => focusTime(+m[1], true), 50);
 }

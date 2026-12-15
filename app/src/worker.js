@@ -201,7 +201,7 @@ ${this.ogTags(title, og)}${this.test ? '<meta name="robots" content="noindex">\n
 ${this.test ? "" : `<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${ADSENSE}" crossorigin="anonymous"></script>`}
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Michroma&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="${u("/static/css/style.css?18")}">
+<link rel="stylesheet" href="${u("/static/css/style.css?19")}">
 </head>
 <body>
 <header class="top"><div class="bar">
@@ -215,7 +215,7 @@ ${this.test ? '<div class="testbar">Preview of the new site. Data here is a copy
 ${body}
 </main>
 <footer class="foot"><div><span>Replays play back in game with <a href="${h(u("/downloads"))}">Dow4Replays or Dow4Observer</a>, on the patch they were recorded on. <a href="${DISCORD}">Discord: Dawn of War IV Tournament Hub</a></span><span>Fan site. Not affiliated with Games Workshop, King Art or Deep Silver. <a href="${h(u("/privacy"))}">Privacy</a></span></div></footer>
-${script}<script type="module" src="${u("/static/js/client.js?12")}"></script>
+${script}<script type="module" src="${u("/static/js/client.js?14")}"></script>
 </body>
 </html>`;
     return this.send(code, doc);
@@ -539,7 +539,7 @@ async function replay(C, rid) {
     + `<div class="actions">${dl}${spoiler}${tools}</div></div>`;
   const tapeData = {
     duration: r.duration,
-    players: players.map((p) => ({ name: p.name, faction: p.faction, team: p.team, events: p.events.map((e) => [e[0] / TPS, e[1], display(e[2]), e[1] === "unit" || e[1] === "lost" ? Number(unitInfo(e[2]).value || 0) : 0]) })),
+    players: players.map((p) => ({ name: p.name, slot: p.slot, faction: p.faction, team: p.team, events: p.events.map((e) => [e[0] / TPS, e[1], display(e[2]), e[1] === "unit" || e[1] === "lost" ? Number(unitInfo(e[2]).value || 0) : 0]) })),
     result: res,
   };
   const tape = '<figure class="tape" id="tape"><figcaption><span>Army value on the field</span>'
@@ -587,8 +587,8 @@ async function replay(C, rid) {
     }
     const cards = [...m.entries()].filter(([, r]) => r.built).sort((a, b) => a[1].t - b[1].t).map(([name, r]) => {
       const ui = unitInfo(r.ident);
-      return `<div class="rc" data-rk="${h(p.slot + "|" + name)}" title="${h(name)}">${icon(r.ident, "ic lg")}<div class="rb"><b>${h(name)}</b>`
-        + `<span class="rn">${r.built} built${r.lost ? ` · <span class="down">${r.lost} lost</span>` : ""}</span><span class="cost">${costHtml(ui, COST)}</span><span class="rk"></span></div></div>`;
+      return `<details class="rc" data-rk="${h(p.slot + "|" + name)}"><summary title="${h(name)}: click for this unit's performance">${icon(r.ident, "ic lg")}<div class="rb"><b>${h(name)}</b>`
+        + `<span class="rn">${r.built} built${r.lost ? ` · <span class="down">${r.lost} lost</span>` : ""}</span><span class="cost">${costHtml(ui, COST)}</span><span class="rk"></span></div></summary><div class="rdet"></div></details>`;
     });
     return `<div class="rcol ${h(p.faction)}"><h3>${fac(p.faction)}${h(p.name)}</h3>${cards.length ? `<div class="rgrid">${cards.join("")}</div>` : '<p class="mute">Nothing built.</p>'}</div>`;
   });

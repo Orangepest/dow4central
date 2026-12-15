@@ -158,16 +158,45 @@ export function rosterFill(root, summ) {
   const agg = new Map();
   for (const q of summ.squads) {
     const key = q.slot + "|" + (display(q.ident) || q.ident);
-    const a = agg.get(key) || { k: 0, kv: 0 };
-    a.k += q.k;
-    a.kv += K.total(q.kv);
-    agg.set(key, a);
+    if (!agg.has(key)) agg.set(key, { sq: [], k: 0, l: 0, w: 0, wiped: 0, r: 0, st: 0, kv: K.zero(), lv: K.zero(), rv: K.zero(), cost: 0, vic: new Map(), kil: new Map() });
+    const a = agg.get(key);
+    a.sq.push(q);
+    a.k += q.k; a.l += q.l; a.w += q.w; a.wiped += q.wiped; a.r += q.r; a.st += q.st;
+    for (const r of K.RES) { a.kv[r] += q.kv[r]; a.lv[r] += q.lv[r]; a.rv[r] += q.rv[r]; }
+    a.cost += K.total(q.cost);
+    for (const [i, n, v] of q.victims) { const x = a.vic.get(i) || [0, 0]; x[0] += n; x[1] += K.total(v); a.vic.set(i, x); }
+    for (const [i, n] of q.killers) a.kil.set(i, (a.kil.get(i) || 0) + n);
   }
   for (const el of root.querySelectorAll("[data-rk]")) {
     const a = agg.get(el.dataset.rk);
-    const out = el.querySelector(".rk");
-    if (!out) continue;
-    out.innerHTML = a && a.k ? `<span title="Models killed, and what they were worth">Killed ${a.k} model${a.k === 1 ? "" : "s"}, worth ${fmtComma(a.kv)}</span>` : "No kills";
+    const out = el.querySelector(".rk"), det = el.querySelector(".rdet");
+    if (out) out.innerHTML = a && a.k ? `Killed ${a.k} model${a.k === 1 ? "" : "s"}, worth ${fmtComma(K.total(a.kv))}` : "No kills";
+    if (!det) continue;
+    if (!a) {
+      det.innerHTML = '<p class="mute">No combat recorded for this unit in the kill log.</p>';
+      continue;
+    }
+    const kv = K.total(a.kv), lv = K.total(a.lv);
+    const pay = a.cost ? kv / a.cost : null;
+    const vic = [...a.vic.entries()].sort((x, y) => y[1][1] - x[1][1]).slice(0, 4);
+    const kil = [...a.kil.entries()].sort((x, y) => y[1] - x[1]).slice(0, 4);
+    const notes = [];
+    if (pay !== null && pay >= 1) notes.push(`Paid for itself (${pay.toFixed(1)}×)`);
+    if (vic.length && vic[0][1][0] >= 3) notes.push(`Most effective against ${display(vic[0][0]) || "unknown"} (${vic[0][1][0]} models)`);
+    if (a.w) notes.push(`Wiped ${a.w} squad${a.w === 1 ? "" : "s"}`);
+    if (a.l && a.k / a.l >= 2) notes.push(`Strong K/D of ${(a.k / a.l).toFixed(1)}`);
+    if (a.wiped) notes.push(`${a.wiped} squad${a.wiped === 1 ? " was" : "s were"} wiped`);
+    if (!a.k && a.l) notes.push("Took losses without killing anything");
+    const name = (i) => (i.startsWith("unit_") || i.startsWith("bdg_") ? icon(i, "ic xs") : "") + h(display(i) || "Unknown");
+    const stat = (l, v, cls = "") => `<div><dt>${l}</dt><dd${cls ? ` class="${cls}"` : ""}>${v}</dd></div>`;
+    det.innerHTML = (notes.length ? `<p class="rnotes">${notes.map((n) => `<span>${h(n)}</span>`).join("")}</p>` : "")
+      + `<dl class="rstats">${stat("Models killed", a.k)}${stat("Models lost", a.l)}${stat("K/D", fmtKd(a.k, a.l), "kd")}${stat("Squads wiped", a.w)}`
+      + `${stat("Value killed", fmtVal(a.kv))}${stat("Value bled", fmtVal(a.lv))}${stat("Reinforced", `${a.r} <span class="sub">${fmtVal(a.rv, true)}</span>`)}`
+      + `${stat("Paid back", pay !== null ? `<span class="${pay >= 1 ? "up" : ""}">${pay.toFixed(1)}×</span>` : "–")}</dl>`
+      + `<div class="rcols2"><div><h4>Best against</h4>${vic.length ? `<ul>${vic.map(([i, [n, v]]) => `<li>${name(i)}<span>${n} model${n === 1 ? "" : "s"} · ${fmtComma(v)}</span></li>`).join("")}</ul>` : '<p class="mute">Nothing</p>'}</div>`
+      + `<div><h4>Lost models to</h4>${kil.length ? `<ul>${kil.map(([i, n]) => `<li>${name(i)}<span>${n} model${n === 1 ? "" : "s"}</span></li>`).join("")}</ul>` : '<p class="mute">Nothing</p>'}</div></div>`
+      + (a.sq.length > 1 ? `<h4>Each squad</h4><table class="ledger compact rsq"><thead><tr><th>Squad</th><th class="num">Out at</th><th class="num">Killed</th><th class="num">Lost</th><th class="num">K/D</th><th class="num">Value killed</th></tr></thead><tbody>${
+        a.sq.slice().sort((x, y) => x.n - y.n).map((q) => `<tr><td>#${q.n}${q.wiped ? ' <span class="down">wiped</span>' : ""}</td><td class="num">${q.tick >= 0 ? mmss(q.tick / TPS) : "start"}</td><td class="num">${q.k}</td><td class="num">${q.l}</td><td class="num kd">${fmtKd(q.k, q.l)}</td><td class="num">${fmtVal(q.kv, true)}</td></tr>`).join("")}</tbody></table>` : "");
   }
 }
 
