@@ -1,5 +1,5 @@
 import { setData, expandLite, newestVersion } from "./lib.js";
-import { tradesHtml, perfHtml, statsBody, profileBody } from "./views.js";
+import { tradesParts, rosterFill, perfHtml, statsBody, profileBody } from "./views.js";
 import { perfRows } from "./stats.js";
 import { h2hHtml } from "./h2h.js";
 import { playerCardHtml } from "./card.js";
@@ -9,8 +9,8 @@ let dataP = null, gamesP = null;
 
 function loadData() {
   if (!dataP) {
-    dataP = Promise.all(["/static/data/names.json", "/static/data/units.json"].map((p) => fetch(p).then((r) => r.json())))
-      .then(([n, u]) => setData(n, u));
+    dataP = Promise.all(["/static/data/names.json", "/static/data/units.json", "/static/data/icons.json?1"].map((p) => fetch(p).then((r) => r.json())))
+      .then(([n, u, i]) => setData(n, u, i));
   }
   return dataP;
 }
@@ -81,22 +81,64 @@ async function profile(el) {
   }
 }
 
+function pane(name, html) {
+  const p = document.querySelector(`.dtabs [data-pane="${name}"]`);
+  const t = document.querySelector(`.dtabs [data-tab="${name}"]`);
+  if (!p || !t) return;
+  p.classList.remove("loading");
+  if (html) {
+    p.innerHTML = html;
+    t.hidden = false;
+  } else {
+    p.innerHTML = "";
+    t.hidden = true;
+    if (t.getAttribute("aria-selected") === "true") {
+      const next = document.querySelector(".dtabs [data-tab]:not([hidden])");
+      if (next) next.click();
+    }
+  }
+}
+
 async function perf(el) {
   try {
     const [, games] = await Promise.all([loadData(), loadGames()]);
     const g = games.find((x) => x.id === el.dataset.rid);
-    if (g) el.outerHTML = perfHtml(g.meta, g.id, perfRows(games)) || "";
+    pane("perf", g ? perfHtml(g.meta, g.id, perfRows(games)) : "");
   } catch (e) {
     console.error(e);
+    pane("perf", "");
   }
 }
 
 async function trades(el) {
   try {
     const [, meta] = await Promise.all([loadData(), fetch("/api/replays/" + encodeURIComponent(el.dataset.rid)).then((r) => r.json())]);
-    el.outerHTML = tradesHtml(meta) || "";
+    const parts = tradesParts(meta);
+    pane("trades", parts ? parts.trades : "");
+    pane("squads", parts ? parts.squads : "");
+    pane("matrix", parts ? parts.matrix : "");
+    if (parts && parts.summ) rosterFill(document.querySelector(".roster"), parts.summ);
+    else for (const x of document.querySelectorAll(".roster .rk")) x.remove();
   } catch (e) {
     console.error(e);
+    for (const n of ["trades", "squads", "matrix"]) pane(n, "");
+  }
+}
+
+function tabs() {
+  const box = document.querySelector(".dtabs");
+  if (!box) return;
+  box.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-tab]");
+    if (!b) return;
+    for (const t of box.querySelectorAll("[data-tab]")) t.setAttribute("aria-selected", String(t === b));
+    for (const p of box.querySelectorAll("[data-pane]")) p.hidden = p.dataset.pane !== b.dataset.tab;
+    if (e.isTrusted) history.replaceState(null, "", "#tab-" + b.dataset.tab);
+  });
+  const want = location.hash.startsWith("#tab-") ? box.querySelector(`[data-tab="${CSS.escape(location.hash.slice(5))}"]`) : null;
+  if (want) {
+    want.click();
+    box.scrollIntoView();
   }
 }
 
@@ -108,6 +150,7 @@ if (prof) {
   import("./app.js");
   const st = $("#statsroot");
   if (st) stats(st);
+  tabs();
   const ps = $("#perfsec");
   if (ps) perf(ps);
   const ts = $("#tradesec");

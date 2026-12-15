@@ -1,13 +1,15 @@
 import { EmailMessage } from "cloudflare:email";
 import names from "../public/static/data/names.json";
 import units from "../public/static/data/units.json";
+import icons from "../public/static/data/icons.json";
 import {
   FACTIONS, TPS, pyRound, clean, h, u, quote, mmss, ago, iso, ymd, dayMonYearTime, verShort, cmpVersion, newestVersion, jsonScript,
   nameKey, display, commanderName, fac, replayTable, renderComment, preview, TIME_RE, setData, expandLite, now, dayMonYear,
+  icon, resIcon, resVal, costHtml, unitInfo, fmtComma, DOMINION_RATE,
 } from "../public/static/js/lib.js";
 import { pyFloat } from "../public/static/js/views.js";
 
-setData(names, units);
+setData(names, units, icons);
 
 const STEAM_OPENID = "https://steamcommunity.com/openid/login";
 const COOKIE = "dr_s";
@@ -199,7 +201,7 @@ ${this.ogTags(title, og)}${this.test ? '<meta name="robots" content="noindex">\n
 ${this.test ? "" : `<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${ADSENSE}" crossorigin="anonymous"></script>`}
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Michroma&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="${u("/static/css/style.css?11")}">
+<link rel="stylesheet" href="${u("/static/css/style.css?13")}">
 </head>
 <body>
 <header class="top"><div class="bar">
@@ -213,7 +215,7 @@ ${this.test ? '<div class="testbar">Preview of the new site. Data here is a copy
 ${body}
 </main>
 <footer class="foot"><div><span>Replays play back in game with <a href="${h(u("/downloads"))}">Dow4Replays or Dow4Observer</a>, on the patch they were recorded on. <a href="${DISCORD}">Discord: Dawn of War IV Tournament Hub</a></span><span>Fan site. Not affiliated with Games Workshop, King Art or Deep Silver. <a href="${h(u("/privacy"))}">Privacy</a></span></div></footer>
-${script}<script type="module" src="${u("/static/js/client.js?5")}"></script>
+${script}<script type="module" src="${u("/static/js/client.js?8")}"></script>
 </body>
 </html>`;
     return this.send(code, doc);
@@ -537,11 +539,11 @@ async function replay(C, rid) {
     + `<div class="actions">${dl}${spoiler}${tools}</div></div>`;
   const tapeData = {
     duration: r.duration,
-    players: players.map((p) => ({ name: p.name, faction: p.faction, events: p.events.map((e) => [e[0] / TPS, e[1], display(e[2])]) })),
+    players: players.map((p) => ({ name: p.name, faction: p.faction, events: p.events.map((e) => [e[0] / TPS, e[1], display(e[2]), e[1] === "unit" || e[1] === "lost" ? Number(unitInfo(e[2]).value || 0) : 0]) })),
     result: res,
   };
-  const tape = '<figure class="tape" id="tape"><figcaption><span>Squads on the field</span>'
-    + '<span class="hint">Built minus lost. Click the chart to mention that moment in a comment.</span></figcaption>'
+  const tape = '<figure class="tape" id="tape"><figcaption><span>Army value on the field</span>'
+    + `<span class="hint">What each player's living squads cost (${resIcon("req")} + ${resIcon("power")}, dominion ×${DOMINION_RATE}). Click to mention that moment in a comment.</span></figcaption>`
     + '<div class="fig" id="tapefig"></div><div class="legend"><span><i class="k unit"></i>squad ready</span>'
     + '<span><i class="k research"></i>research done</span><span><i class="k strat"></i>stratagem</span>'
     + '<span><i class="k lost"></i>squad lost</span><span><i class="k cap"></i>point taken</span></div>'
@@ -551,16 +553,49 @@ async function replay(C, rid) {
     + `<td class="num">${p.research}</td><td class="num">${p.strats}</td><td class="num">${p.req}</td><td class="num">${p.power}</td></tr>`).join("");
   const board = '<div class="scroll"><table class="ledger board"><thead><tr><th>Player</th><th class="num" title="Orders per minute, '
     + 'not counting selection or camera">Orders/min</th><th class="num">Squads</th><th class="num">Lost</th>'
-    + '<th class="num">Research</th><th class="num">Stratagems</th><th class="num" title="Requisition points taken">Req. points</th>'
-    + `<th class="num" title="Power nodes taken">Power</th></tr></thead><tbody>${statRows}</tbody></table></div>`;
+    + '<th class="num">Research</th><th class="num">Stratagems</th><th class="num" title="Requisition points taken">'
+    + `${resIcon("req")} points</th><th class="num" title="Power nodes taken">${resIcon("power")} nodes</th></tr></thead><tbody>${statRows}</tbody></table></div>`;
   const kinds = { unit: "", research: "Research", strat: "Stratagem" };
+  const COST = ["req", "power", "dominion", "waaagh"];
   const cols = players.map((p) => {
-    const lis = p.events.filter((e) => e[1] in kinds).map((e) => `<li data-t="${Math.floor(e[0] / TPS)}"><time>${mmss(Math.floor(e[0] / TPS))}</time><span class="${e[1]}">${h(display(e[2]))}</span>${kinds[e[1]] ? `<em>${kinds[e[1]]}</em>` : ""}</li>`).join("");
+    let spent = 0;
+    const lis = p.events.filter((e) => e[1] in kinds).map((e) => {
+      const t = Math.floor(e[0] / TPS);
+      let cost = "", run = "";
+      if (e[1] === "unit") {
+        const ui = unitInfo(e[2]);
+        cost = costHtml(ui, COST);
+        spent += Number(ui.value || 0);
+        run = `<span class="run" title="Spent on squads so far">${fmtComma(spent)}</span>`;
+      }
+      return `<li data-t="${t}" class="${e[1]}"><time>${mmss(t)}</time>${icon(e[2])}<span class="nm">${h(display(e[2]))}${kinds[e[1]] ? `<em>${kinds[e[1]]}</em>` : ""}</span><span class="cost">${cost}</span>${run}</li>`;
+    }).join("");
     return `<div class="bo ${h(p.faction)}"><h3>${fac(p.faction)}${h(p.name)}</h3>${lis ? `<ol>${lis}</ol>` : '<p class="mute">No build events. AI players and spectators send none.</p>'}</div>`;
   });
-  const bo = `<section class="orders"><h2>Build orders</h2><div class="bocols n${cols.length}">${cols.join("")}</div></section>`;
-  const live = `<div id="perfsec" data-rid="${h(rid)}"></div><div id="tradesec" data-rid="${h(rid)}"></div>`;
-  const body = `${head}<div class="matchgrid"><div class="main">${tape}${board}</div><dl class="facts">${factrows}</dl></div>${takeHtml(r, reviewR, askR, s, meta.duration)}${live}${bo}${commentsHtml(C, r, comments, s, meta.duration)}`;
+  const bo = `<section class="orders"><h2>Build orders</h2><p class="lede">Squads with their price, and on the right the running total spent on squads. Research and stratagems are marked.</p><div class="bocols n${cols.length}">${cols.join("")}</div></section>`;
+  const rosterCols = players.map((p) => {
+    const m = new Map();
+    for (const [t, what, ident] of p.events) {
+      if (what !== "unit" && what !== "lost") continue;
+      const key = display(ident) || ident;
+      if (!m.has(key)) m.set(key, { ident, t, built: 0, lost: 0 });
+      const r = m.get(key);
+      if (what === "unit") r.built += 1;
+      else r.lost += 1;
+    }
+    const cards = [...m.entries()].filter(([, r]) => r.built).sort((a, b) => a[1].t - b[1].t).map(([name, r]) => {
+      const ui = unitInfo(r.ident);
+      return `<div class="rc" data-rk="${h(p.slot + "|" + name)}" title="${h(name)}">${icon(r.ident, "ic lg")}<div class="rb"><b>${h(name)}</b>`
+        + `<span class="rn">${r.built} built${r.lost ? ` · <span class="down">${r.lost} lost</span>` : ""}</span><span class="cost">${costHtml(ui, COST)}</span><span class="rk"></span></div></div>`;
+    });
+    return `<div class="rcol ${h(p.faction)}"><h3>${fac(p.faction)}${h(p.name)}</h3>${cards.length ? `<div class="rgrid">${cards.join("")}</div>` : '<p class="mute">Nothing built.</p>'}</div>`;
+  });
+  const roster = `<section class="roster"><h2>Armies</h2><div class="rcols n${rosterCols.length}">${rosterCols.join("")}</div></section>`;
+  const tabDefs = [["trades", "Trades"], ["squads", "Squads"], ["matrix", "What killed what"], ["perf", "Performance"]];
+  const live = `<section class="dtabs" id="details"><div id="perfsec" data-rid="${h(rid)}" hidden></div><div id="tradesec" data-rid="${h(rid)}" hidden></div>`
+    + `<div class="tabbar" role="tablist">${tabDefs.map(([k, l], i) => `<button type="button" role="tab" data-tab="${k}" aria-selected="${i === 0}">${l}</button>`).join("")}</div>`
+    + tabDefs.map(([k], i) => `<div class="tabpane loading" role="tabpanel" data-pane="${k}"${i ? " hidden" : ""}><p class="mute">Loading…</p></div>`).join("") + "</section>";
+  const body = `${head}<div class="matchgrid"><div class="main">${tape}${board}</div><dl class="facts">${factrows}</dl></div>${takeHtml(r, reviewR, askR, s, meta.duration)}${roster}${bo}${live}${commentsHtml(C, r, comments, s, meta.duration)}`;
   const vs = players.map((p) => `${p.name} (${FACTIONS[p.faction] || "?"})`).join(" vs ");
   const desc = `${vs || "Replay"} on ${r.map}, ${mmss(r.duration)}, patch ${verShort(r.version)}. Build orders, army chart${meta.killlog ? ", trades" : ""} and discussion.`;
   const names = players.map((p) => p.name).join(" vs ") || "replay";

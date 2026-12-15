@@ -60,19 +60,21 @@ if (fig && dataEl) {
   const D = JSON.parse(dataEl.textContent);
   const dur = Math.max(D.duration, 30);
   const P = D.players.map(p => {
-    let v = 0;
-    const steps = [[0, 0]];
+    let v = 0, n = 0;
+    const steps = [[0, 0, 0]];
     const ev = p.events.slice().sort((a, b) => a[0] - b[0]);
-    for (const [t, k] of ev) {
-      if (k === "unit") v++;
-      else if (k === "lost") v = Math.max(0, v - 1);
+    for (const [t, k, , val] of ev) {
+      if (k === "unit") { v += val || 0; n++; }
+      else if (k === "lost") { v = Math.max(0, v - (val || 0)); n = Math.max(0, n - 1); }
       else continue;
-      steps.push([t, v]);
+      steps.push([t, v, n]);
     }
-    steps.push([dur, v]);
+    steps.push([dur, v, n]);
     return { ...p, ev, steps, peak: Math.max(...steps.map(s => s[1])) };
   });
-  const at = (p, t) => { let v = 0; for (const s of p.steps) { if (s[0] > t) break; v = s[1]; } return v; };
+  const at = (p, t) => { let v = [0, 0]; for (const s of p.steps) { if (s[0] > t) break; v = [s[1], s[2]]; } return v; };
+  const kfmt = v => v >= 1000 ? (v / 1000).toFixed(v % 1000 ? 1 : 0).replace(/\.0$/, "") + "k" : String(Math.round(v));
+  const cfmt = v => Math.round(v).toLocaleString("en-US");
   let mark = null, cursor = null, G = null;
 
   const draw = () => {
@@ -82,21 +84,21 @@ if (fig && dataEl) {
     const laneH = 22, gap = 6, ml = roomy ? Math.min(130, Math.max(40, longest * 7.6 + 18)) : 30, mr = 8, mt = 8, xb = 22;
     const lanesTop = H - xb - P.length * (laneH + gap);
     const ch = lanesTop - mt - 14;
-    const ymax = Math.max(4, ...P.map(p => p.peak));
-    const ystep = [1, 2, 5, 10, 20, 50].find(s => ymax / s <= Math.max(2, Math.floor(ch / 34))) || 50;
+    const ymax = Math.max(200, ...P.map(p => p.peak));
+    const ystep = [100, 200, 250, 500, 1000, 2000, 2500, 5000, 10000].find(s => ymax / s <= Math.max(2, Math.floor(ch / 34))) || 10000;
     const top = Math.ceil(ymax / ystep) * ystep;
     const x = t => ml + (W - ml - mr) * t / dur;
     const y = v => mt + ch - ch * v / top;
     const xstep = [60, 120, 300, 600, 900, 1800].find(s => (W - ml - mr) / (dur / s) >= 64) || 1800;
     let s = "";
-    for (let v = 0; v <= top; v += ystep) s += `<line class="${v ? "ax" : "ax0"}" x1="${ml}" x2="${W - mr}" y1="${y(v)}" y2="${y(v)}"/><text x="${ml - 6}" y="${y(v) + 4}" text-anchor="end">${v}</text>`;
+    for (let v = 0; v <= top; v += ystep) s += `<line class="${v ? "ax" : "ax0"}" x1="${ml}" x2="${W - mr}" y1="${y(v)}" y2="${y(v)}"/><text x="${ml - 6}" y="${y(v) + 4}" text-anchor="end">${kfmt(v)}</text>`;
     for (let t = 0; t <= dur; t += xstep) s += `<line class="ax" x1="${x(t)}" x2="${x(t)}" y1="${mt + ch}" y2="${H - xb + 2}"/><text x="${x(t)}" y="${H - 5}" text-anchor="${t ? "middle" : "start"}">${mmss(t)}</text>`;
     for (const p of P) {
       let d = `M${x(0)},${y(0)}`;
       for (let i = 1; i < p.steps.length; i++) d += `H${x(p.steps[i][0])}V${y(p.steps[i][1])}`;
       s += `<path class="ar ${esc(p.faction || "none")}" d="${d}V${y(0)}Z"/><path class="ln ${esc(p.faction || "none")}" d="${d}"/>`;
       const last = p.steps[p.steps.length - 1];
-      s += `<text class="end" x="${W - mr}" y="${y(last[1]) - 6}" text-anchor="end">${esc(p.name)} ${last[1]}</text>`;
+      s += `<text class="end" x="${W - mr}" y="${y(last[1]) - 6}" text-anchor="end">${esc(p.name)} ${cfmt(last[1])}</text>`;
     }
     P.forEach((p, i) => {
       const ly = lanesTop + i * (laneH + gap), mid = ly + laneH / 2, f = esc(p.faction || "none");
@@ -113,7 +115,7 @@ if (fig && dataEl) {
       s += roomy ? `<text class="lname out" x="${ml - 10}" y="${mid + 4}" text-anchor="end">${esc(p.name)}</text>` : `<text class="lname" x="${ml + 6}" y="${mid + 4}">${esc(p.name)}</text>`;
     });
     s += `<g id="over"></g>`;
-    fig.innerHTML = `<svg xmlns="${NS}" role="img" aria-label="Squads on the field over time for each player, with build events below">${s}</svg>`;
+    fig.innerHTML = `<svg xmlns="${NS}" role="img" aria-label="Army value on the field over time for each player, with build events below">${s}</svg>`;
     G = { W, H, x, y, ml, mr, mt, ch, lanesTop };
     overlay();
   };
@@ -129,7 +131,8 @@ if (fig && dataEl) {
       const rows = [mmss(cursor)];
       for (const p of P) {
         const near = p.ev.filter(e => Math.abs(e[0] - cursor) <= 6 && e[1] !== "lost" && e[1] !== "req" && e[1] !== "power").map(e => e[2]).slice(0, 2);
-        rows.push(`${p.name}: ${at(p, cursor)} squads${near.length ? ", " + near.join(", ") : ""}`);
+        const [av, an] = at(p, cursor);
+        rows.push(`${p.name}: ${cfmt(av)} in ${an} squad${an === 1 ? "" : "s"}${near.length ? ", " + near.join(", ") : ""}`);
       }
       const w = Math.min(G.W - 20, Math.max(...rows.map(r => r.length)) * 7.2 + 20), hh = rows.length * 18 + 10;
       const bx = X + 12 + w > G.W ? X - 12 - w : X + 12;

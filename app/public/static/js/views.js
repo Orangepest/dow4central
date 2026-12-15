@@ -1,5 +1,6 @@
 import {
   FACTIONS, TPS, DOMINION_RATE, pyRound, h, u, quote, mmss, fmtG, fmtComma, display, median, fac, pctHtml, verShort,
+  icon, resVal,
 } from "./lib.js";
 import * as A from "./analysis.js";
 import * as K from "./kills.js";
@@ -11,15 +12,11 @@ export function pyFloat(v) {
 }
 
 function fmtVal(v, short = false) {
-  const parts = [];
-  for (const r of K.RES) {
-    const x = v[r] || 0;
-    if (x >= 0.5) parts.push(`${fmtComma(x)} ${K.RES_LABEL[r]}`);
-  }
-  if (!parts.length) return '<span class="mute">0</span>';
-  let out = (short ? parts.slice(0, 2) : parts).join(" · ");
+  const keys = K.RES.filter((r) => (v[r] || 0) >= 0.5);
+  if (!keys.length) return '<span class="mute">0</span>';
+  let out = `<span class="rvs">${(short ? keys.slice(0, 2) : keys).map((r) => resVal(v[r], r)).join("")}</span>`;
   if ((v.dominion || 0) >= 0.5 && !short) {
-    out += ` <span class="mute" title="Dominion counted at ${DOMINION_RATE} requisition each so it compares with other factions">≈ ${fmtComma(K.total(v))}</span>`;
+    out += ` <span class="mute small" title="Dominion counted at ${DOMINION_RATE} requisition each so it compares with other factions">≈ ${fmtComma(K.total(v))}</span>`;
   }
   return out;
 }
@@ -31,20 +28,20 @@ function fmtRatio(x) {
   return `<span class="${cls}">${x.toFixed(2)}</span>`;
 }
 
-function unitLabel(ident, n = null) {
+function unitLabel(ident, n = null, pic = false) {
   const name = ident && ident !== "?" ? display(ident) : "Unknown";
-  return h(name) + (n ? ` <span class="mute">#${n}</span>` : "");
+  return (pic ? icon(ident, "ic sm") : "") + h(name) + (n ? ` <span class="mute">#${n}</span>` : "");
 }
 
-export function tradesHtml(meta) {
+export function tradesParts(meta) {
   const players = meta.players;
-  if (!players.length) return "";
+  if (!players.length) return null;
   const summ = K.summarize(meta);
   if (!summ) {
     const led = K.ledger(meta);
     const cols = players.map((p) => {
       const rows = led.get(p.slot) || [];
-      const body = rows.map(([i, e]) => `<tr><td>${unitLabel(i)}</td><td class="num">${e.built}</td><td class="num">${e.lost}</td><td class="num">${fmtComma(e.vb)}</td><td class="num">${fmtComma(e.vl)}</td><td class="num">${
+      const body = rows.map(([i, e]) => `<tr><td class="unit">${unitLabel(i, null, true)}</td><td class="num">${e.built}</td><td class="num">${e.lost}</td><td class="num">${fmtComma(e.vb)}</td><td class="num">${fmtComma(e.vl)}</td><td class="num">${
         e.built ? pyRound((100 * Math.max(0, e.built - e.lost)) / e.built) + "%" : '<span class="mute">–</span>'}</td></tr>`).join("");
       return `<div class="tcol ${h(p.faction)}"><h3>${fac(p.faction)}${h(p.name)}</h3>${rows.length
         ? '<div class="scroll"><table class="ledger compact"><thead><tr><th>Unit</th><th class="num">Built</th><th class="num">Lost</th>'
@@ -52,23 +49,23 @@ export function tradesHtml(meta) {
           + `<tbody>${body}</tbody></table></div>`
         : '<p class="mute">No build events. AI players and spectators send none.</p>'}</div>`;
     });
-    return '<section class="trades"><h2>Army ledger</h2><p class="lede">Squads built and lost per unit. Value is the full squad cost '
-      + `(all resources added up).</p><div class="tcols n${cols.length}">${cols.join("")}</div>`
-      + '<p class="tip"><b>Want kills per squad?</b> This replay has no kill log. Replays recorded with Dow4Replays or Dow4Observer 0.5 or newer '
-      + "carry one: which squad killed which models, the requisition and power that cost the opponent, and trade ratios for every squad. "
-      + "Watching an older replay through the mod's F10 browser adds the log for the part you watched; upload the file again and this page updates.</p>"
-      + "</section>";
+    return {
+      summ: null,
+      trades: `<div class="tcols n${cols.length}">${cols.join("")}</div>`
+        + '<p class="tip"><b>No kill log in this replay.</b> Replays recorded with Dow4Replays or Dow4Observer 0.5 or newer carry one, with kills, trades and '
+        + "squad-by-squad numbers. Watching an older replay through the mod's F10 browser adds the log for the part you watched; upload the file again and this page updates.</p>",
+    };
   }
   const cards = [];
   for (const p of players) {
     const sd = summ.sides.get(p.slot);
     if (!sd) continue;
-    cards.push(`<div class="tcard ${h(p.faction)}"><h3>${fac(p.faction)}${h(p.name)}</h3><dl>`
-      + `<div><dt>Value killed</dt><dd>${fmtVal(sd.kv)}</dd></div><div><dt>Value lost</dt><dd>${fmtVal(sd.lv)}</dd></div>`
-      + `<div><dt title="Value killed divided by value lost">Trade ratio</dt><dd class="big">${fmtRatio(sd.trade)}</dd></div>`
+    cards.push(`<div class="tcard ${h(p.faction)}"><h3>${fac(p.faction)}${h(p.name)}</h3>`
+      + `<div class="tbig"><div><span class="lbl" title="Value killed divided by value lost">Trade ratio</span><b>${fmtRatio(sd.trade)}</b></div></div>`
+      + `<dl><div><dt>Killed</dt><dd>${fmtVal(sd.kv)}</dd></div><div><dt>Lost</dt><dd>${fmtVal(sd.lv)}</dd></div>`
       + `<div><dt>Models killed / lost</dt><dd>${sd.k} / ${sd.l}</dd></div>`
       + `<div><dt>Squads wiped / lost</dt><dd>${sd.w} / ${sd.wiped}</dd></div>`
-      + `<div><dt>Models reinforced</dt><dd>${sd.r} <span class="mute">(${fmtVal(sd.rv, true)})</span></dd></div>`
+      + `<div><dt>Reinforced</dt><dd>${sd.r} models <span class="sub">${fmtVal(sd.rv, true)}</span></dd></div>`
       + `<div><dt>Buildings destroyed</dt><dd>${sd.st}</dd></div>${sd.ff ? `<div><dt>Friendly kills</dt><dd>${sd.ff}</dd></div>` : ""}</dl></div>`);
   }
   const tables = [];
@@ -76,18 +73,18 @@ export function tradesHtml(meta) {
     const mine = summ.squads.filter((q) => q.slot === p.slot);
     if (!mine.length) continue;
     const rows = mine.map((q) => {
-      const vic = q.victims.slice(0, 8).map(([i, n, v]) => `${unitLabel(i)} ×${n} <span class="mute">(${fmtVal(v, true)})</span>`).join(", ") || '<span class="mute">nothing</span>';
-      const kil = q.killers.slice(0, 6).map(([i, n]) => `${i.startsWith("unit_") || i.startsWith("bdg_") ? unitLabel(i) : h(display(i))} ×${n}`).join(", ") || '<span class="mute">nothing</span>';
-      return `<tr><td><details><summary>${unitLabel(q.ident, q.n)}</summary><div class="tdet"><p><b>Killed:</b> ${vic}</p><p><b>Lost models to:</b> ${kil}</p>${
+      const vic = q.victims.slice(0, 8).map(([i, n, v]) => `<span class="chip">${icon(i, "ic xs")}${h(display(i) || "Unknown")} ×${n} ${fmtVal(v, true)}</span>`).join("") || '<span class="mute">nothing</span>';
+      const kil = q.killers.slice(0, 6).map(([i, n]) => `<span class="chip">${i.startsWith("unit_") || i.startsWith("bdg_") ? icon(i, "ic xs") + h(display(i)) : h(display(i))} ×${n}</span>`).join("") || '<span class="mute">nothing</span>';
+      return `<tr><td class="unit"><details><summary>${unitLabel(q.ident, q.n, true)}</summary><div class="tdet"><p><b>Killed</b>${vic}</p><p><b>Lost models to</b>${kil}</p>${
         q.ff ? `<p class="mute">Also killed ${q.ff} of its own side's models.</p>` : ""}</div></details></td>`
         + `<td class="num">${q.tick >= 0 ? mmss(q.tick / TPS) : '<span class="mute">start</span>'}</td><td class="num">${q.k}${
           (q.w ? ` <span class="mute">+${q.w} wiped</span>` : "") + (q.st ? ` <span class="mute">+${q.st} bldg</span>` : "")}</td>`
         + `<td class="num">${fmtVal(q.kv, true)}</td><td class="num">${q.l}${q.wiped ? ' <span class="down">wiped</span>' : ""}</td>`
-        + `<td class="num">${q.r ? `${q.r} <span class="mute">(${fmtVal(q.rv, true)})</span>` : '<span class="mute">0</span>'}</td>`
+        + `<td class="num">${q.r ? `${q.r} <span class="sub">${fmtVal(q.rv, true)}</span>` : '<span class="mute">0</span>'}</td>`
         + `<td class="num">${fmtVal(q.lv, true)}</td><td class="num">${fmtRatio(q.trade)}</td>`
         + `<td class="num">${q.payback !== null ? `<span class="${q.payback >= 1 ? "up" : ""}">${q.payback.toFixed(1)}×</span>` : '<span class="mute">–</span>'}</td></tr>`;
     });
-    tables.push(`<div class="tsq"><h3>${fac(p.faction)}${h(p.name)}: squads</h3><div class="scroll"><table class="ledger compact squads"><thead><tr><th>Squad <span class="mute">(click for details)</span></th>`
+    tables.push(`<div class="tsq"><h3>${fac(p.faction)}${h(p.name)}</h3><div class="scroll"><table class="ledger compact squads"><thead><tr><th>Squad <span class="mute">(click for details)</span></th>`
       + '<th class="num">Out at</th><th class="num">Models killed</th><th class="num">Value killed</th><th class="num">Models lost</th>'
       + '<th class="num" title="Models this squad brought back by reinforcing, and what that cost">Reinforced</th><th class="num">Value lost</th><th class="num" title="Value killed ÷ value lost">Trade</th>'
       + `<th class="num" title="Value killed ÷ what the squad cost">Paid back</th></tr></thead><tbody>${rows.join("")}</tbody></table></div></div>`);
@@ -100,7 +97,7 @@ export function tradesHtml(meta) {
     const mineUnits = [...new Set(cells.map((m) => m[1]))].map((i, j) => [i, j]).sort((a, b) => sumBy(1, b[0]) - sumBy(1, a[0]) || a[1] - b[1]).map((x) => x[0]).slice(0, 10);
     const theirs = [...new Set(cells.map((m) => m[2]))].map((i, j) => [i, j]).sort((a, b) => sumBy(2, b[0]) - sumBy(2, a[0]) || a[1] - b[1]).map((x) => x[0]).slice(0, 8);
     const look = new Map(cells.map((m) => [m[1] + "\u0000" + m[2], m]));
-    const head = theirs.map((t) => `<th class="num">${unitLabel(t)}</th>`).join("");
+    const head = theirs.map((t) => `<th class="num mh" title="${h(display(t))}">${icon(t, "ic md")}<span>${h(display(t))}</span></th>`).join("");
     let body = "";
     for (const i of mineUnits) {
       let tds = "";
@@ -108,10 +105,9 @@ export function tradesHtml(meta) {
         const m = look.get(i + "\u0000" + t);
         tds += `<td class="num">${m ? `${m[3]} <span class="mute">${fmtComma(K.total(m[4]))}</span>` : '<span class="mute">·</span>'}</td>`;
       }
-      body += `<tr><td>${unitLabel(i)}</td>${tds}</tr>`;
+      body += `<tr><td class="unit">${unitLabel(i, null, true)}</td>${tds}</tr>`;
     }
-    mats.push(`<div class="tsq"><h3>${fac(p.faction)}${h(p.name)}: what killed what</h3><p class="lede">Rows are ${h(p.name)}'s units, columns the units they killed. `
-      + `Each cell: models killed, then the value of those models.</p><div class="scroll"><table class="ledger compact matrix"><thead><tr><th></th>${head}</tr></thead>`
+    mats.push(`<div class="tsq"><h3>${fac(p.faction)}${h(p.name)}</h3><div class="scroll"><table class="ledger compact matrix"><thead><tr><th></th>${head}</tr></thead>`
       + `<tbody>${body}</tbody></table></div></div>`);
   }
   const dur = meta.duration || 0;
@@ -119,11 +115,33 @@ export function tradesHtml(meta) {
   if (summ.to < dur - 20 || summ.from > 20) {
     cover = `<p class="tip">The kill log covers ${mmss(summ.from)} to ${mmss(summ.to)} of this ${mmss(dur)} match (the part someone watched or played with the mod).</p>`;
   }
-  return '<section class="trades"><h2>Trades</h2><p class="lede">Who killed what, from the kill log in this replay. A model killed counts as '
-    + `what it costs to reinforce (its share of the squad price × ${pyRound(K.REINFORCE_PCT.spm * 100)}% for Space Marines, ${pyRound(K.REINFORCE_PCT.ork * 100)}% for Orks and Adeptus Mechanicus; Necrons reanimate for free). `
-    + "Wiping a squad adds the rest of its price, because it has to be bought again. Reinforced = models a squad actually brought back and what that cost. "
-    + "Trade = value killed ÷ value lost; paid back = value killed ÷ the squad's own price.</p>"
-    + `${cover}<div class="tcards n${cards.length}">${cards.join("")}</div>${tables.join("")}${mats.join("")}</section>`;
+  const how = '<details class="how"><summary>How the values are counted</summary><p>A model killed counts as what it costs to reinforce: its share of the squad price × '
+    + `${pyRound(K.REINFORCE_PCT.spm * 100)}% for Space Marines, ${pyRound(K.REINFORCE_PCT.ork * 100)}% for Orks and Adeptus Mechanicus; Necrons reanimate for free. `
+    + "Wiping a squad adds the rest of its price, because it has to be bought again. Trade = value killed ÷ value lost. Paid back = value killed ÷ the squad's own price.</p></details>";
+  return {
+    summ,
+    trades: `${cover}<div class="tcards n${cards.length}">${cards.join("")}</div>${how}`,
+    squads: tables.join(""),
+    matrix: mats.length ? `<p class="lede">Rows are each player's units, columns the units they killed. Each cell: models killed, then their value.</p>${mats.join("")}` : "",
+  };
+}
+
+export function rosterFill(root, summ) {
+  if (!root || !summ) return;
+  const agg = new Map();
+  for (const q of summ.squads) {
+    const key = q.slot + "|" + (display(q.ident) || q.ident);
+    const a = agg.get(key) || { k: 0, kv: 0 };
+    a.k += q.k;
+    a.kv += K.total(q.kv);
+    agg.set(key, a);
+  }
+  for (const el of root.querySelectorAll("[data-rk]")) {
+    const a = agg.get(el.dataset.rk);
+    const out = el.querySelector(".rk");
+    if (!out) continue;
+    out.innerHTML = a && a.k ? `<span title="Models killed, and what they were worth">Killed ${a.k} model${a.k === 1 ? "" : "s"}, worth ${fmtComma(a.kv)}</span>` : "No kills";
+  }
 }
 
 export function perfVal(key, v) {
@@ -164,8 +182,8 @@ export function perfHtml(meta, rid, rows) {
   const note = n >= 10
     ? `The bar and number after a value is a percentile against ${n} other player-games on the site: 50 is typical, higher is better.`
     : `Percentiles appear once the site has 10 other games of 5 minutes or more to compare with (${n} so far).`;
-  return `<section class="perf"><h2>Performance</h2><p class="lede">Read from the orders each player gave. Hover a metric for what it measures. ${h(note)}</p>`
-    + `<div class="scroll"><table class="ledger compact perftab"><thead><tr><th></th>${head}</tr></thead><tbody>${body.join("")}</tbody></table></div></section>`;
+  return `<p class="lede">Read from the orders each player gave. Hover a metric for what it measures. ${h(note)}</p>`
+    + `<div class="scroll"><table class="ledger compact perftab"><thead><tr><th></th>${head}</tr></thead><tbody>${body.join("")}</tbody></table></div>`;
 }
 
 function sel(name, cur, options, anyLabel) {

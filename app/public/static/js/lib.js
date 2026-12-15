@@ -6,12 +6,18 @@ export const DOMINION_RATE = 10;
 
 let NAMES = {};
 let UNITS = {};
+let ICONS = {};
+const ICACHE = new Map();
 const FALLBACK = new Map();
 const UCACHE = new Map();
 
-export function setData(names, units) {
+export function setData(names, units, icons) {
   NAMES = names || {};
   UNITS = units || {};
+  if (icons) {
+    ICONS = icons;
+    ICACHE.clear();
+  }
   for (const v of Object.values(UNITS)) {
     if ("req" in v) v.value = pyRound((v.req || 0) + (v.power || 0) + (v.waaagh || 0) + (v.dominion || 0) * DOMINION_RATE);
   }
@@ -127,6 +133,47 @@ export function fmtG(v) {
 export function fmtComma(x) {
   const r = pyRound(x);
   return r.toLocaleString("en-US");
+}
+
+export function iconKey(ident) {
+  if (!ident) return null;
+  if (Object.prototype.hasOwnProperty.call(ICONS, ident)) return ICONS[ident];
+  if (ICACHE.has(ident)) return ICACHE.get(ident);
+  const parts = ident.split("_");
+  let hit = null;
+  for (let n = parts.length - 1; n > 2 && !hit; n--) {
+    const stem = parts.slice(0, n).join("_") + "_";
+    for (const k in ICONS) {
+      if (k.startsWith(stem)) {
+        hit = ICONS[k];
+        break;
+      }
+    }
+  }
+  ICACHE.set(ident, hit);
+  return hit;
+}
+
+export function icon(ident, cls = "ic") {
+  const k = iconKey(ident);
+  return k ? `<img class="${cls}" src="${h(u("/static/img/i/" + k + ".webp"))}" alt="" loading="lazy" decoding="async">` : `<span class="${cls} noic" aria-hidden="true"></span>`;
+}
+
+export const RES_NAME = { req: "Requisition", power: "Power", dominion: "Dominion", waaagh: "Waaagh!" };
+const RES_IMG = { req: "generic_icon_requisition", power: "generic_icon_power", dominion: "generic_icon_dominion" };
+
+export function resIcon(r) {
+  if (RES_IMG[r]) return `<img class="ri" src="${h(u("/static/img/i/" + RES_IMG[r] + ".webp"))}" alt="${h(RES_NAME[r])}" title="${h(RES_NAME[r])}">`;
+  return `<b class="ri wa" title="${h(RES_NAME[r] || r)}">W</b>`;
+}
+
+export function resVal(n, r) {
+  return `<span class="rv">${resIcon(r)}${fmtComma(n)}</span>`;
+}
+
+export function costHtml(c, keys = ["req", "power", "dominion", "waaagh"]) {
+  const out = keys.filter((r) => (c[r] || 0) >= 0.5).map((r) => resVal(c[r], r));
+  return out.length ? out.join("") : '<span class="mute">0</span>';
 }
 
 export function fmt2(x) {
