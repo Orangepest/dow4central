@@ -168,7 +168,7 @@ export function resIcon(r) {
 }
 
 export function resVal(n, r) {
-  return `<span class="rv">${resIcon(r)}${fmtComma(n)}</span>`;
+  return `<span class="rv ${h(r)}">${resIcon(r)}${fmtComma(n)}</span>`;
 }
 
 export function costHtml(c, keys = ["req", "power", "dominion", "waaagh"]) {

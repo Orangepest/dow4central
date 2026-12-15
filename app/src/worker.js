@@ -201,7 +201,7 @@ ${this.ogTags(title, og)}${this.test ? '<meta name="robots" content="noindex">\n
 ${this.test ? "" : `<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${ADSENSE}" crossorigin="anonymous"></script>`}
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Michroma&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="${u("/static/css/style.css?13")}">
+<link rel="stylesheet" href="${u("/static/css/style.css?18")}">
 </head>
 <body>
 <header class="top"><div class="bar">
@@ -215,7 +215,7 @@ ${this.test ? '<div class="testbar">Preview of the new site. Data here is a copy
 ${body}
 </main>
 <footer class="foot"><div><span>Replays play back in game with <a href="${h(u("/downloads"))}">Dow4Replays or Dow4Observer</a>, on the patch they were recorded on. <a href="${DISCORD}">Discord: Dawn of War IV Tournament Hub</a></span><span>Fan site. Not affiliated with Games Workshop, King Art or Deep Silver. <a href="${h(u("/privacy"))}">Privacy</a></span></div></footer>
-${script}<script type="module" src="${u("/static/js/client.js?8")}"></script>
+${script}<script type="module" src="${u("/static/js/client.js?12")}"></script>
 </body>
 </html>`;
     return this.send(code, doc);
@@ -539,7 +539,7 @@ async function replay(C, rid) {
     + `<div class="actions">${dl}${spoiler}${tools}</div></div>`;
   const tapeData = {
     duration: r.duration,
-    players: players.map((p) => ({ name: p.name, faction: p.faction, events: p.events.map((e) => [e[0] / TPS, e[1], display(e[2]), e[1] === "unit" || e[1] === "lost" ? Number(unitInfo(e[2]).value || 0) : 0]) })),
+    players: players.map((p) => ({ name: p.name, faction: p.faction, team: p.team, events: p.events.map((e) => [e[0] / TPS, e[1], display(e[2]), e[1] === "unit" || e[1] === "lost" ? Number(unitInfo(e[2]).value || 0) : 0]) })),
     result: res,
   };
   const tape = '<figure class="tape" id="tape"><figcaption><span>Army value on the field</span>'
@@ -557,7 +557,8 @@ async function replay(C, rid) {
     + `${resIcon("req")} points</th><th class="num" title="Power nodes taken">${resIcon("power")} nodes</th></tr></thead><tbody>${statRows}</tbody></table></div>`;
   const kinds = { unit: "", research: "Research", strat: "Stratagem" };
   const COST = ["req", "power", "dominion", "waaagh"];
-  const cols = players.map((p) => {
+  const byTeam = players.map((p, i) => [p, i]).sort((a, b) => (a[0].team ?? 0) - (b[0].team ?? 0) || a[1] - b[1]).map((x) => x[0]);
+  const cols = byTeam.map((p) => {
     let spent = 0;
     const lis = p.events.filter((e) => e[1] in kinds).map((e) => {
       const t = Math.floor(e[0] / TPS);
@@ -570,10 +571,11 @@ async function replay(C, rid) {
       }
       return `<li data-t="${t}" class="${e[1]}"><time>${mmss(t)}</time>${icon(e[2])}<span class="nm">${h(display(e[2]))}${kinds[e[1]] ? `<em>${kinds[e[1]]}</em>` : ""}</span><span class="cost">${cost}</span>${run}</li>`;
     }).join("");
-    return `<div class="bo ${h(p.faction)}"><h3>${fac(p.faction)}${h(p.name)}</h3>${lis ? `<ol>${lis}</ol>` : '<p class="mute">No build events. AI players and spectators send none.</p>'}</div>`;
+    return `<div class="bo ${h(p.faction)}"><h3>${fac(p.faction)}${h(p.name)}</h3>${lis ? `<ol>${lis}</ol>` : '<p class="mute">No build events. AI players and spectators send none.</p>'}`
+      + `<details class="bosum" open><summary>Combat</summary><div class="bss" data-slot="${p.slot}"><p class="mute">Loading…</p></div></details></div>`;
   });
   const bo = `<section class="orders"><h2>Build orders</h2><p class="lede">Squads with their price, and on the right the running total spent on squads. Research and stratagems are marked.</p><div class="bocols n${cols.length}">${cols.join("")}</div></section>`;
-  const rosterCols = players.map((p) => {
+  const rosterCols = byTeam.map((p) => {
     const m = new Map();
     for (const [t, what, ident] of p.events) {
       if (what !== "unit" && what !== "lost") continue;

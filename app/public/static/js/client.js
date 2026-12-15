@@ -1,5 +1,5 @@
 import { setData, expandLite, newestVersion } from "./lib.js";
-import { tradesParts, rosterFill, perfHtml, statsBody, profileBody } from "./views.js";
+import { tradesParts, rosterFill, boFill, perfHtml, statsBody, profileBody } from "./views.js";
 import { perfRows } from "./stats.js";
 import { h2hHtml } from "./h2h.js";
 import { playerCardHtml } from "./card.js";
@@ -117,11 +117,13 @@ async function trades(el) {
     pane("trades", parts ? parts.trades : "");
     pane("squads", parts ? parts.squads : "");
     pane("matrix", parts ? parts.matrix : "");
+    boFill(document.querySelector(".orders"), parts ? parts.summ : null);
     if (parts && parts.summ) rosterFill(document.querySelector(".roster"), parts.summ);
     else for (const x of document.querySelectorAll(".roster .rk")) x.remove();
   } catch (e) {
     console.error(e);
     for (const n of ["trades", "squads", "matrix"]) pane(n, "");
+    boFill(document.querySelector(".orders"), null);
   }
 }
 
@@ -145,9 +147,9 @@ function tabs() {
 const prof = $("#profile");
 if (prof) {
   await profile(prof);
-  await import("./app.js");
+  await import("./app.js?3");
 } else {
-  import("./app.js");
+  import("./app.js?3");
   const st = $("#statsroot");
   if (st) stats(st);
   tabs();

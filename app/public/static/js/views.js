@@ -21,6 +21,11 @@ function fmtVal(v, short = false) {
   return out;
 }
 
+function fmtKd(k, l) {
+  if (!l) return k ? "∞" : "–";
+  return (k / l).toFixed(2);
+}
+
 function fmtRatio(x) {
   if (x === null || x === undefined) return '<span class="mute">–</span>';
   if (x === Infinity) return '<span class="up" title="Killed something and lost nothing">no losses</span>';
@@ -61,7 +66,7 @@ export function tradesParts(meta) {
     const sd = summ.sides.get(p.slot);
     if (!sd) continue;
     cards.push(`<div class="tcard ${h(p.faction)}"><h3>${fac(p.faction)}${h(p.name)}</h3>`
-      + `<div class="tbig"><div><span class="lbl" title="Value killed divided by value lost">Trade ratio</span><b>${fmtRatio(sd.trade)}</b></div></div>`
+      + `<div class="tbig"><div><span class="lbl" title="Models killed ÷ models lost">K/D</span><b class="kd">${fmtKd(sd.k, sd.l)}</b></div></div>`
       + `<dl><div><dt>Killed</dt><dd>${fmtVal(sd.kv)}</dd></div><div><dt>Lost</dt><dd>${fmtVal(sd.lv)}</dd></div>`
       + `<div><dt>Models killed / lost</dt><dd>${sd.k} / ${sd.l}</dd></div>`
       + `<div><dt>Squads wiped / lost</dt><dd>${sd.w} / ${sd.wiped}</dd></div>`
@@ -81,12 +86,12 @@ export function tradesParts(meta) {
           (q.w ? ` <span class="mute">+${q.w} wiped</span>` : "") + (q.st ? ` <span class="mute">+${q.st} bldg</span>` : "")}</td>`
         + `<td class="num">${fmtVal(q.kv, true)}</td><td class="num">${q.l}${q.wiped ? ' <span class="down">wiped</span>' : ""}</td>`
         + `<td class="num">${q.r ? `${q.r} <span class="sub">${fmtVal(q.rv, true)}</span>` : '<span class="mute">0</span>'}</td>`
-        + `<td class="num">${fmtVal(q.lv, true)}</td><td class="num">${fmtRatio(q.trade)}</td>`
+        + `<td class="num">${fmtVal(q.lv, true)}</td><td class="num kd">${fmtKd(q.k, q.l)}</td>`
         + `<td class="num">${q.payback !== null ? `<span class="${q.payback >= 1 ? "up" : ""}">${q.payback.toFixed(1)}×</span>` : '<span class="mute">–</span>'}</td></tr>`;
     });
     tables.push(`<div class="tsq"><h3>${fac(p.faction)}${h(p.name)}</h3><div class="scroll"><table class="ledger compact squads"><thead><tr><th>Squad <span class="mute">(click for details)</span></th>`
       + '<th class="num">Out at</th><th class="num">Models killed</th><th class="num">Value killed</th><th class="num">Models lost</th>'
-      + '<th class="num" title="Models this squad brought back by reinforcing, and what that cost">Reinforced</th><th class="num">Value lost</th><th class="num" title="Value killed ÷ value lost">Trade</th>'
+      + '<th class="num" title="Models this squad brought back by reinforcing, and what that cost">Reinforced</th><th class="num">Value lost</th><th class="num" title="Models killed ÷ models lost">K/D</th>'
       + `<th class="num" title="Value killed ÷ what the squad cost">Paid back</th></tr></thead><tbody>${rows.join("")}</tbody></table></div></div>`);
   }
   const mats = [];
@@ -117,13 +122,35 @@ export function tradesParts(meta) {
   }
   const how = '<details class="how"><summary>How the values are counted</summary><p>A model killed counts as what it costs to reinforce: its share of the squad price × '
     + `${pyRound(K.REINFORCE_PCT.spm * 100)}% for Space Marines, ${pyRound(K.REINFORCE_PCT.ork * 100)}% for Orks and Adeptus Mechanicus; Necrons reanimate for free. `
-    + "Wiping a squad adds the rest of its price, because it has to be bought again. Trade = value killed ÷ value lost. Paid back = value killed ÷ the squad's own price.</p></details>";
+    + "Wiping a squad adds the rest of its price, because it has to be bought again. K/D = models killed ÷ models lost. Paid back = value killed ÷ the squad's own price.</p></details>";
   return {
     summ,
     trades: `${cover}<div class="tcards n${cards.length}">${cards.join("")}</div>${how}`,
     squads: tables.join(""),
     matrix: mats.length ? `<p class="lede">Rows are each player's units, columns the units they killed. Each cell: models killed, then their value.</p>${mats.join("")}` : "",
   };
+}
+
+export function boFill(root, summ) {
+  if (!root) return;
+  for (const el of root.querySelectorAll(".bss[data-slot]")) {
+    const sd = summ ? summ.sides.get(Number(el.dataset.slot)) : null;
+    if (!sd) {
+      el.innerHTML = '<p class="mute">No kill log in this replay, so no combat numbers.</p>';
+      continue;
+    }
+    const kd = sd.l ? (sd.k / sd.l).toFixed(2) : sd.k ? "no losses" : "–";
+    const bled = (r) => `<b class="${r}">${fmtComma(sd.lv[r] || 0)}</b>`;
+    const rows = [
+      ["Models killed", `<b>${sd.k}</b>`],
+      ["Squads wiped", `<b>${sd.w}</b>`],
+      ["K/D", `<b class="kd" title="Models killed ÷ models lost (${sd.k} / ${sd.l})">${kd}</b>`],
+      ["Models lost", `<b>${sd.l}</b>`],
+    ];
+    const res = ["req", "power", "dominion"].filter((r) => r !== "dominion" || (sd.lv.dominion || 0) >= 0.5);
+    for (const r of res) rows.push([`${r === "req" ? "Requisition" : r === "power" ? "Power" : "Dominion"} bled`, bled(r)]);
+    el.innerHTML = `<dl>${rows.map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join("")}</dl>`;
+  }
 }
 
 export function rosterFill(root, summ) {

@@ -72,6 +72,17 @@ if (fig && dataEl) {
     steps.push([dur, v, n]);
     return { ...p, ev, steps, peak: Math.max(...steps.map(s => s[1])) };
   });
+  const teams = [...new Set(P.map(p => p.team))];
+  const used = new Map();
+  for (const p of P) {
+    const ti = Math.max(0, teams.indexOf(p.team));
+    const k = used.get(ti) || 0;
+    used.set(ti, k + 1);
+    p.col = `pc${Math.min(ti, 2)}${Math.min(k, 2)}`;
+  }
+  if (fig.previousElementSibling && !fig.previousElementSibling.classList.contains("plegend")) {
+    fig.insertAdjacentHTML("beforebegin", `<div class="plegend">${teams.map(t => P.filter(p => p.team === t).map(p => `<span class="${p.col}"><i></i>${esc(p.name)}</span>`).join("")).join('<em class="vs">vs</em>')}</div>`);
+  }
   const at = (p, t) => { let v = [0, 0]; for (const s of p.steps) { if (s[0] > t) break; v = [s[1], s[2]]; } return v; };
   const kfmt = v => v >= 1000 ? (v / 1000).toFixed(v % 1000 ? 1 : 0).replace(/\.0$/, "") + "k" : String(Math.round(v));
   const cfmt = v => Math.round(v).toLocaleString("en-US");
@@ -96,17 +107,21 @@ if (fig && dataEl) {
     for (const p of P) {
       let d = `M${x(0)},${y(0)}`;
       for (let i = 1; i < p.steps.length; i++) d += `H${x(p.steps[i][0])}V${y(p.steps[i][1])}`;
-      s += `<path class="ar ${esc(p.faction || "none")}" d="${d}V${y(0)}Z"/><path class="ln ${esc(p.faction || "none")}" d="${d}"/>`;
-      const last = p.steps[p.steps.length - 1];
-      s += `<text class="end" x="${W - mr}" y="${y(last[1]) - 6}" text-anchor="end">${esc(p.name)} ${cfmt(last[1])}</text>`;
+      if (P.length <= 2) s += `<path class="ar ${p.col}" d="${d}V${y(0)}Z"/>`;
+      s += `<path class="ln ${p.col}" d="${d}"/>`;
     }
+    const labels = P.map(p => ({ p, v: p.steps[p.steps.length - 1][1], ly: y(p.steps[p.steps.length - 1][1]) - 6 })).sort((a, b) => a.ly - b.ly);
+    for (let i = 1; i < labels.length; i++) labels[i].ly = Math.max(labels[i].ly, labels[i - 1].ly + 15);
+    const over = labels.length ? labels[labels.length - 1].ly - (mt + ch - 4) : 0;
+    if (over > 0) for (const l of labels) l.ly -= over;
+    for (const l of labels) s += `<text class="end ${l.p.col}" x="${W - mr}" y="${l.ly}" text-anchor="end">${esc(l.p.name)} ${cfmt(l.v)}</text>`;
     P.forEach((p, i) => {
       const ly = lanesTop + i * (laneH + gap), mid = ly + laneH / 2, f = esc(p.faction || "none");
-      s += `<rect class="lane" x="${ml}" y="${ly}" width="${W - ml - mr}" height="${laneH}"/><rect class="ar2 ${f}" x="${ml - 6}" y="${ly}" width="3" height="${laneH}"/>`;
+      s += `<rect class="lane" x="${ml}" y="${ly}" width="${W - ml - mr}" height="${laneH}"/><rect class="ar2 ${p.col}" x="${ml - 6}" y="${ly}" width="3" height="${laneH}"/>`;
       for (const [t, k, label] of p.ev) {
         const X = x(t);
         const tip = `<title>${mmss(t)} ${esc(label || k)}</title>`;
-        if (k === "unit") s += `<line class="tk ${f}" x1="${X}" x2="${X}" y1="${ly + 3}" y2="${mid + 2}">${tip}</line>`;
+        if (k === "unit") s += `<line class="tk rdy" x1="${X}" x2="${X}" y1="${ly + 3}" y2="${mid + 2}">${tip}</line>`;
         else if (k === "lost") s += `<line class="tk lostm" x1="${X}" x2="${X}" y1="${mid + 2}" y2="${ly + laneH - 2}">${tip}</line>`;
         else if (k === "research") s += `<rect class="dm" x="${X - 3.5}" y="${mid - 3.5}" width="7" height="7" transform="rotate(45 ${X} ${mid})">${tip}</rect>`;
         else if (k === "strat") s += `<path class="dm" d="M${X - 5},${ly + laneH - 3}L${X},${ly + 3}L${X + 5},${ly + laneH - 3}Z">${tip}</path>`;
