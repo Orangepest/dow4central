@@ -23,3 +23,6 @@ database_id = "2fd850e1-8edc-407f-8f81-885adf382b2e"
 [[kv_namespaces]]
 binding = "FILES"
 id = "be5c2002696649b298988b3fcc092d26"
+
+[[send_email]]
+name = "MAIL"

@@ -1,3 +1,4 @@
+import { EmailMessage } from "cloudflare:email";
 import names from "../public/static/data/names.json";
 import units from "../public/static/data/units.json";
 import {
@@ -628,7 +629,42 @@ async function inquiry(C) {
   const s = await C.session();
   await C.db.prepare("insert into inquiries(steam_id, name, email, session, discord, times, about, created) values(?,?,?,?,?,?,?,?)")
     .bind(s ? s.steam_id : null, name, email, (f.session || "").slice(0, 80), (f.discord || "").trim().slice(0, 60), (f.times || "").trim().slice(0, 200), (f.about || "").trim().slice(0, 2000), now()).run();
+  try {
+    await mailInquiry(C, { name, email, session: (f.session || "").slice(0, 80), discord: (f.discord || "").trim().slice(0, 60), times: (f.times || "").trim().slice(0, 200), about: (f.about || "").trim().slice(0, 2000), steam: s ? `${s.name || ""} (Steam ${s.steam_id})` : "" });
+  } catch (e) {
+    console.log("inquiry mail failed", String(e));
+  }
   return C.redirect(u("/corner?sent=1#inquiry"));
+}
+
+function looksLikeSpam(x) {
+  return /^\s*(hello|hi|dear)\s+https?:\/\//i.test(x.about) || /(seo|search index|website traffic|backlinks|google ranking)/i.test(x.about);
+}
+
+function b64(str) {
+  const b = new TextEncoder().encode(str);
+  let bin = "";
+  for (let i = 0; i < b.length; i++) bin += String.fromCharCode(b[i]);
+  return btoa(bin).replace(/.{1,76}/g, "$&\r\n");
+}
+
+async function mailInquiry(C, x) {
+  const to = C.env.INQUIRY_TO, from = C.env.INQUIRY_FROM || "corner@mail.dow4central.com";
+  if (!C.env.MAIL || !to || looksLikeSpam(x)) return;
+  const one = (v) => String(v || "").replace(/[\r\n]+/g, " ").trim();
+  const reply = /^[^\s<>@"]+@[^\s<>@"]+$/.test(one(x.email)) ? one(x.email) : "";
+  const subj = `Coaching inquiry: ${one(x.name)}${x.session ? ", " + one(x.session) : ""}`;
+  const text = [
+    `Name: ${x.name}`, `Email: ${x.email}`, `Session: ${x.session || "-"}`, `Discord: ${x.discord || "-"}`,
+    `Free: ${x.times || "-"}`, x.steam ? `Signed in as: ${x.steam}` : "Not signed in", "", x.about || "(no message)", "",
+    `Reply to this email to answer them. All inquiries: ${C.site}/corner#inquiry`,
+  ].join("\r\n");
+  const id = `<${crypto.randomUUID()}@mail.dow4central.com>`;
+  const raw = [
+    `From: "DoW4 Central" <${from}>`, `To: <${to}>`, reply ? `Reply-To: <${reply}>` : "", `Subject: =?UTF-8?B?${btoa(String.fromCharCode(...new TextEncoder().encode(subj)))}?=`,
+    `Message-ID: ${id}`, `Date: ${new Date().toUTCString()}`, "MIME-Version: 1.0", "Content-Type: text/plain; charset=utf-8", "Content-Transfer-Encoding: base64",
+  ].filter(Boolean).join("\r\n") + "\r\n\r\n" + b64(text);
+  await C.env.MAIL.send(new EmailMessage(from, to, raw));
 }
 
 function guide(C) {
