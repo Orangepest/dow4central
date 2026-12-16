@@ -875,3 +875,10 @@ table.ladder{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nu
 @media (max-width:800px){.lhero .art{opacity:.35;right:-120px}}
 .lhero > form.lfind{max-width:480px}
 @media (max-width:560px){.lcards{grid-template-columns:1fr 1fr}.lcard{padding:8px 10px;gap:8px}.lemb{width:30px;height:30px}.lcard small{font-size:12px}}
+body:has(.lhero){background-color:#0a0908;background-image:url(/static/img/grain.png),radial-gradient(ellipse 90% 55% at 70% 0%,rgba(150,70,25,.18),transparent 70%),radial-gradient(ellipse 60% 50% at 5% 35%,rgba(120,20,15,.12),transparent 70%),linear-gradient(180deg,#0e0c0a,#070606 60%,#050505);background-attachment:fixed}
+body:has(.lhero) .top{background:rgba(10,9,8,.86);backdrop-filter:blur(6px);border-bottom-color:rgba(212,167,74,.18)}
+body:has(.lhero) .lcard,body:has(.lhero) .pod{background-color:rgba(24,21,18,.72)}
+body:has(.lhero) .lcard{border-color:rgba(212,167,74,.14)}
+body:has(.lhero) .ladder td{border-bottom-color:rgba(255,255,255,.05)}
+body:has(.lhero) .foot{border-top-color:rgba(212,167,74,.15)}
+body:has(.lhero) .pod{background:linear-gradient(180deg,color-mix(in srgb,var(--m) 13%,#15120f),rgba(18,16,14,.9) 70%)}
