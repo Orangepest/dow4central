@@ -782,3 +782,7 @@ details.rc[open]{grid-column:1/-1;outline:1px solid var(--rule)}
 .rcols2 li span{margin-left:auto;color:var(--mute);font-variant-numeric:tabular-nums;font-size:13px}
 .rsq{max-width:640px}
 @media (max-width:600px){.rstats{grid-template-columns:repeat(2,minmax(0,1fr))}.rcols2{grid-template-columns:1fr}}
+.related{margin:28px 0}
+.related .relgrp{margin:0 0 18px}
+.related h3{font-size:15px;margin:0 0 8px}
+.related .more{margin:6px 0 0;font-size:13px}

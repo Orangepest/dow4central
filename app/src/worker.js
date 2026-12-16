@@ -17,6 +17,7 @@ const STATE_COOKIE = "dr_st";
 const SESSION_SECONDS = 60 * 86400;
 const PER_PAGE = 40;
 const MAX_BYTES = 20 * 1024 * 1024;
+const SITEMAP_EXTRA = () => [];
 const MAX_TOTAL = 900 * 1024 * 1024;
 const MIN_TICKS = 30 * TPS;
 const MODS = "https://lunarmerlin.net/dow4/";
@@ -212,7 +213,7 @@ ${this.ogTags(title, og)}${this.test ? '<meta name="robots" content="noindex">\n
 ${this.test ? "" : `<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${ADSENSE}" crossorigin="anonymous"></script>`}
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Michroma&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="${u("/static/css/style.css?19")}">
+<link rel="stylesheet" href="${u("/static/css/style.css?20")}">
 </head>
 <body>
 <header class="top"><div class="bar">
@@ -403,6 +404,61 @@ async function home(C) {
     + replayTable(rows, players, cc, nv, where.length ? "No replays match." : "No replays yet. Upload the first one.", reviewed)
     + `${pages}</section>${aside}</div>`;
   return C.page("DoW4 Central", body, { wide: true });
+}
+
+async function relatedHtml(C, r, players, nv) {
+  const db = C.db;
+  const humans = players.filter((p) => p.name && p.name !== "AI Player");
+  const keys = [...new Set(humans.map((p) => nameKey(p.name)))];
+  const facs = players.map((p) => p.faction).sort().join(",");
+  const cols = "select r.id, r.map, r.title, r.source, r.version, r.duration, r.played, r.winner_team, r.t_round, null as tname, null as tslug from replays r";
+  const [byPlayer, byMatchup, byMap] = await Promise.all([
+    keys.length
+      ? db.prepare(`${cols} where r.id<>? and exists(select 1 from replay_players x where x.replay_id=r.id and x.name_key in (${keys.map(() => "?").join(",")})) order by r.played desc limit 8`).bind(r.id, ...keys).all()
+      : { results: [] },
+    db.prepare(`${cols} where r.id<>? and (select group_concat(f) from (select faction as f from replay_players x where x.replay_id=r.id order by f))=? order by r.played desc limit 8`).bind(r.id, facs).all(),
+    db.prepare(`${cols} where r.id<>? and r.map=? order by r.played desc limit 8`).bind(r.id, r.map).all(),
+  ]);
+  const seen = new Set();
+  const pick = (rows) => rows.results.filter((x) => !seen.has(x.id) && seen.add(x.id)).slice(0, 5);
+  const groups = [pick(byPlayer), pick(byMatchup), pick(byMap)];
+  const ids = groups.flat().map((x) => x.id);
+  if (!ids.length) return "";
+  const [pl, cc] = await Promise.all([fetchPlayers(db, ids), commentCounts(db, ids)]);
+  const one = players.length === 2;
+  const fl = (f) => FACTIONS[f] || f;
+  const mu = one ? `${fl(players[0].faction)} vs ${fl(players[1].faction)}` : `${players.map((p) => fl(p.faction)).join(", ")}`;
+  const muLink = one ? u(`/?a=${encodeURIComponent(players[0].faction)}&b=${encodeURIComponent(players[1].faction)}`) : "";
+  const heads = [
+    [humans.length === 1 ? `More from ${humans[0].name}` : "More from these players",
+      humans.length ? "Profiles: " + humans.map((p) => `<a href="${h(u("/p/" + quote(nameKey(p.name))))}">${h(p.name)}</a>`).join(" · ") : ""],
+    [`Other ${mu} games`, muLink ? `<a href="${h(muLink)}">All ${h(mu)} games</a>` : ""],
+    [`More on ${r.map}`, `<a href="${h(u("/?map=" + encodeURIComponent(r.map)))}">All games on ${h(r.map)}</a>`],
+  ];
+  const parts = groups.map((g, i) => g.length
+    ? `<div class="relgrp"><h3>${h(heads[i][0])}</h3>${replayTable(g, pl, cc, nv)}${heads[i][1] ? `<p class="more">${heads[i][1]}</p>` : ""}</div>`
+    : "").join("");
+  return `<section class="related"><h2>More games</h2>${parts}</section>`;
+}
+
+async function sitemap(C) {
+  const [rs, ps, ts] = await C.db.batch([
+    C.db.prepare("select id, uploaded from replays order by uploaded desc"),
+    C.db.prepare("select p.name_key, max(r.uploaded) as t from replay_players p join replays r on r.id=p.replay_id where p.name<>'AI Player' group by p.name_key"),
+    C.db.prepare("select slug from tournaments"),
+  ]);
+  const day = (t) => new Date((t || now()) * 1000).toISOString().slice(0, 10);
+  const urls = [["/", day(), "daily"], ["/stats", day(), "daily"], ["/tournaments", null, "weekly"],
+    ["/downloads", null, "weekly"], ["/corner", null, "weekly"], ["/guide", null, "monthly"], ["/upload", null, "monthly"]];
+  for (const x of SITEMAP_EXTRA()) urls.push([x, null, "weekly"]);
+  for (const t of ts.results) urls.push(["/t/" + t.slug, null, "weekly"]);
+  for (const r of rs.results) urls.push(["/r/" + r.id, day(r.uploaded), "monthly"]);
+  for (const p of ps.results) urls.push(["/p/" + quote(p.name_key), day(p.t), "weekly"]);
+  const esc = (x) => x.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+  const xml = '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+    + urls.map(([p, d, f]) => `<url><loc>${esc(C.site + p)}</loc>${d ? `<lastmod>${d}</lastmod>` : ""}<changefreq>${f}</changefreq></url>`).join("\n")
+    + "\n</urlset>\n";
+  return C.send(200, xml, "application/xml; charset=utf-8", { "Cache-Control": "public, max-age=3600" });
 }
 
 async function loadReplay(C, rid) {
@@ -608,7 +664,8 @@ async function replay(C, rid) {
   const live = `<section class="dtabs" id="details"><div id="perfsec" data-rid="${h(rid)}" hidden></div><div id="tradesec" data-rid="${h(rid)}" hidden></div>`
     + `<div class="tabbar" role="tablist">${tabDefs.map(([k, l], i) => `<button type="button" role="tab" data-tab="${k}" aria-selected="${i === 0}">${l}</button>`).join("")}</div>`
     + tabDefs.map(([k], i) => `<div class="tabpane loading" role="tabpanel" data-pane="${k}"${i ? " hidden" : ""}><p class="mute">Loading…</p></div>`).join("") + "</section>";
-  const body = `${head}<div class="matchgrid"><div class="main">${tape}${board}</div><dl class="facts">${factrows}</dl></div>${takeHtml(r, reviewR, askR, s, meta.duration)}${roster}${bo}${live}${commentsHtml(C, r, comments, s, meta.duration)}`;
+  const more = await relatedHtml(C, r, players, nv);
+  const body = `${head}<div class="matchgrid"><div class="main">${tape}${board}</div><dl class="facts">${factrows}</dl></div>${takeHtml(r, reviewR, askR, s, meta.duration)}${roster}${bo}${live}${more}${commentsHtml(C, r, comments, s, meta.duration)}`;
   const vs = players.map((p) => `${p.name} (${FACTIONS[p.faction] || "?"})`).join(" vs ");
   const desc = `${vs || "Replay"} on ${r.map}, ${mmss(r.duration)}, patch ${verShort(r.version)}. Build orders, army chart${meta.killlog ? ", trades" : ""} and discussion.`;
   const names = players.map((p) => p.name).join(" vs ") || "replay";
@@ -1162,10 +1219,10 @@ function claimForm(s, key, action, label, next = "") {
     + `<button type="submit" class="small">${h(label)}</button></form>`;
 }
 
-function profileShell(C, title, cfg) {
+function profileShell(C, title, cfg, og) {
   const body = `<div id="profile" class="loading"><div class="phead"><div><h1>${h(title)}</h1><p class="lede">Reading games…</p>${cfg.extra}</div></div></div>`
     + `<script type="application/json" id="profilecfg">${jsonScript(cfg)}</script>`;
-  return C.page(title + " profile", body, { wide: true });
+  return C.page(title + " profile", body, { wide: true, og });
 }
 
 async function player(C, key) {
@@ -1175,6 +1232,7 @@ async function player(C, key) {
     C.db.prepare("select c.*, u.name as uname, u.avatar from player_claims c left join users u on u.steam_id=c.steam_id where c.name_key=?").bind(key).first(),
   ]);
   if (!hit) return C.notFound("No replays for that player");
+  const sum = await C.db.prepare("select count(*) as n, group_concat(distinct faction) as f from replay_players where name_key=?").bind(key).first();
   const s = await C.session();
   let extra;
   if (claim) {
@@ -1182,7 +1240,9 @@ async function player(C, key) {
       s && (s.steam_id === claim.steam_id || s.admin) ? claimForm(s, key, "unclaim", "Remove claim") : ""}</p>`;
   } else if (s) extra = `<p class="claim">Is this you? ${claimForm(s, key, "claim", "This is me")}</p>`;
   else extra = '<p class="claim mute">If this is you, sign in with Steam and claim the name to build one profile from all your names.</p>';
-  return profileShell(C, hit.name, { title: hit.name, keys: [key], avatar: null, extra });
+  const fl = String(sum.f || "").split(",").filter(Boolean).map((f) => FACTIONS[f] || f).join(", ");
+  const og = { title: `${hit.name}: Dawn of War IV games`, description: `${hit.name}'s Dawn of War IV replays on DoW4 Central: ${sum.n} game${sum.n === 1 ? "" : "s"}${fl ? ` as ${fl}` : ""}, with build orders, armies, kill trades and win rates.` };
+  return profileShell(C, hit.name, { title: hit.name, keys: [key], avatar: null, extra }, og);
 }
 
 function socialLinks(user) {
@@ -1625,6 +1685,7 @@ async function handleGet(C) {
   if (p === "/corner") return corner(C);
   if (p === "/privacy") return privacyPage(C);
   if (p === "/admin" || p.startsWith("/admin/")) return admin(C, p.slice(6));
+  if (p === "/sitemap.xml") return sitemap(C);
   if (p === "/ads.txt") return C.send(200, `google.com, ${ADSENSE.replace("ca-", "")}, DIRECT, f08c47fec0942fa0\n`, "text/plain; charset=utf-8");
   if (p === "/me") return me(C);
   if (p === "/login") return login(C);
