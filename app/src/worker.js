@@ -197,7 +197,7 @@ class Ctx {
     const s = await this.session();
     const who = s
       ? `<a class="me" href="${h(u("/me"))}">${s.avatar ? `<img src="${h(s.avatar)}" alt="" width="28" height="28">` : ""}<span>${h(s.name)}</span></a>`
-      : `<a class="steam" href="${h(u("/login?next=" + quote(this.path + this.url.search)))}">Sign in with Steam</a>`;
+      : `<a class="steam" href="${h(u("/login?next=" + quote(this.path + this.url.search)))}">Sign in<span class="lg"> with Steam</span></a>`;
     const path = this.path || "/";
     const nav = (href, label, cls = "") => {
       const here = path === href || (href !== "/" && path.startsWith(href)) || (href === "/" && path.startsWith("/r/"))
@@ -207,7 +207,7 @@ class Ctx {
     const links = [nav("/", "Replays"), nav("/tournaments", "Tournaments"), nav("/stats", "Stats"), ...(LADDER_PUBLIC ? [nav("/ladder", "Ladder")] : []), ...(UNITS_PUBLIC ? [nav("/units", "Units")] : []), nav("/upload", "Upload"), nav("/downloads", "Downloads")]
       .concat(s ? [nav("/u/" + s.steam_id, "Profile")] : [])
       .concat(s && s.admin ? [nav("/admin", "Admin")] : [])
-      .concat([nav("/corner", `<img src="${h(u("/static/img/logo.jpg"))}" alt="" width="22" height="22">Bikerush's corner`, "cornerlink")]).join("");
+      .concat([nav("/corner", `<img src="${h(u("/static/img/logo.jpg"))}" alt="" width="22" height="22"><span class="cn">Bikerush's corner</span>`, "cornerlink")]).join("");
     const find = path === "/" ? ""
       : `<form class="find" action="${h(u("/"))}" method="get" role="search"><input type="search" name="q" placeholder="Player or map" aria-label="Search replays" value="${h(this.q("q"))}"></form>`;
     const doc = `<!DOCTYPE html>
@@ -221,7 +221,7 @@ ${this.ogTags(title, og)}${this.test ? '<meta name="robots" content="noindex">\n
 ${this.test ? "" : `<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${ADSENSE}" crossorigin="anonymous"></script>`}
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Michroma&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="${u("/static/css/style.css?29")}">
+<link rel="stylesheet" href="${u("/static/css/style.css?31")}">
 </head>
 <body>
 <header class="top"><div class="bar">
@@ -235,7 +235,7 @@ ${this.test ? '<div class="testbar">Preview of the new site. Data here is a copy
 ${body}
 </main>
 <footer class="foot"><div><span>Replays play back in game with <a href="${h(u("/downloads"))}">Dow4Replays or Dow4Observer</a>, on the patch they were recorded on. <a href="${DISCORD}">Discord: Dawn of War IV Tournament Hub</a></span><span>Fan site. Not affiliated with Games Workshop, King Art or Deep Silver. <a href="${h(u("/privacy"))}">Privacy</a></span></div></footer>
-${script}<script type="module" src="${u("/static/js/client.js?18")}"></script>
+${script}<script type="module" src="${u("/static/js/client.js?19")}"></script>
 </body>
 </html>`;
     return this.send(code, doc);
@@ -404,7 +404,7 @@ async function home(C) {
   const intro = nall
     ? `<h1>Dawn of War IV replays, taken apart.</h1><p>${nall} game${nall === 1 ? "" : "s"} with build orders, kill logs, trades and a performance read. Results stay hidden until you click them.</p>`
     : "<h1>New patch, fresh start.</h1><p>Every game you upload gets build orders, an army chart, kill trades and a performance read. Install the replay mod, play, and upload the first games.</p>";
-  const head = `<div class="hero"><div class="txt">${intro}</div>`
+  const head = `<div class="hero band a-replays">${bandArt()}<div class="txt">${intro}</div>`
     + `<form class="go" action="${h(u("/"))}" method="get" role="search">${nall ? `<input type="search" name="q" value="${h(text)}" placeholder="Player or map" aria-label="Search replays">` : `<a class="btn btn2" href="${h(u("/downloads"))}">Get the mod</a>`}`
     + `<a class="btn" href="${h(u("/upload"))}">Upload</a></form></div>`;
   const shown = where.length ? `${total} match${total === 1 ? "" : "es"}` : "";
@@ -711,7 +711,7 @@ async function apiModLadder(C) {
   return C.send(200, { ok: true, board, players: lines.length });
 }
 
-const ROMAN = ["I", "II", "III"];
+
 
 function ladderFac(board) {
   const f = /^faction-(\d+)$/.exec(board);
@@ -730,7 +730,7 @@ async function ladderPage(C) {
   const q = C.q("q").trim().slice(0, 40);
   const og = { title: "Dawn of War IV ladder", description: "Search the Dawn of War IV ladder by player name: rank, rating and record for the overall and every faction ladder." };
   if (!boards.length) {
-    const body = '<section class="lhero"><p class="vox">+++ Awaiting transmission +++</p><h1>The Ladder</h1><p class="lede">The ladder will appear here soon, searchable by player name, which the game itself cannot do.</p></section>';
+    const body = '<section class="band a-ladder"><h1>The ladder</h1><p class="lede">The ladder will appear here soon, searchable by player name, which the game itself cannot do.</p></section>';
     return C.page("Dawn of War IV ladder", body, { wide: true, og });
   }
   const cur = boards.find((b) => b.board === C.q("b")) || boards[0];
@@ -740,7 +740,7 @@ async function ladderPage(C) {
   const sum = !q && page === 1 ? await ladderSummary(C) : null;
   const tabs = boards.map((b) => {
     const on = b.board === cur.board && !q;
-    return `<a class="lcard f-${ladderFac(b.board)}" href="${h(u("/ladder?b=" + encodeURIComponent(b.board)))}"${on ? ' aria-current="page"' : ""}>${ladderEmblem(b.board)}<span><b>${h(boardLabel(b))}</b><small>${fmtComma(b.players)} commanders</small></span></a>`;
+    return `<a class="lcard f-${ladderFac(b.board)}" href="${h(u("/ladder?b=" + encodeURIComponent(b.board)))}"${on ? ' aria-current="page"' : ""}>${ladderEmblem(b.board)}<span><b>${h(boardLabel(b))}</b><small>${fmtComma(b.players)} players</small></span></a>`;
   }).join("");
   let rows, title, pages = "", podium = "";
   if (q) {
@@ -787,7 +787,7 @@ async function ladderPage(C) {
   const wr = (r) => { const g = r.won + r.lost; return g ? Math.round(100 * r.won / g) : null; };
   const top = (r) => { const n = players.get(r.board) || 1; const t = Math.max(1, Math.ceil(100 * r.rank / n)); return t <= 50 ? `top ${t}%` : ""; };
   if (!q && page === 1 && rows.length >= 3) {
-    const card = (r, i) => `<div class="pod p${i + 1}"><div class="pnum">${ROMAN[i]}</div><div class="pname">${who(r)}</div><div class="prat">${fmtComma(Math.round(r.rating))}<small>rating</small></div><div class="prec"><span class="w">${r.won}</span> – <span class="l">${r.lost}</span>${wr(r) !== null ? ` · ${wr(r)}%` : ""}</div></div>`;
+    const card = (r, i) => `<div class="pod p${i + 1}"><div class="pnum">#${i + 1}</div><div class="pname">${who(r)}</div><div class="prat">${fmtComma(Math.round(r.rating))}<small>rating</small></div><div class="prec"><span class="w">${r.won}</span> – <span class="l">${r.lost}</span>${wr(r) !== null ? ` · ${wr(r)}%` : ""}</div></div>`;
     podium = `<div class="podium">${card(rows[1], 1)}${card(rows[0], 0)}${card(rows[2], 2)}</div>`;
   }
   const tr = rows.map((r) => {
@@ -797,12 +797,12 @@ async function ladderPage(C) {
   }).join("");
   const updated = Math.max(...boards.map((b) => b.updated));
   const season = cur.season || boards[0].season || "";
-  const body = `<section class="lhero"><img class="art" src="${h(u("/static/img/ladder-hero.webp"))}" alt="" width="1100" height="541"><p class="vox">+++ ${h(season)} · Updated ${h(ago(updated))} +++</p><h1>The Ladder</h1>`
-    + `<p class="lede">Every ranked commander in Dawn of War IV, searchable by name, which the game itself cannot do. Click a name for their profile: ladder history and every replay on the site.</p>`
-    + `<form class="lfind" action="${h(u("/ladder"))}" method="get" role="search"><input type="search" name="q" value="${h(q)}" placeholder="Find a commander" aria-label="Find a player on the ladder"><button type="submit">Search</button></form></section>`
+  const body = `<section class="band a-ladder">${bandArt()}<p class="k">${h(season)} · updated ${h(ago(updated))}</p><h1>The ladder</h1>`
+    + `<p class="lede">Every ranked player in Dawn of War IV, searchable by name, which the game itself cannot do. Click a name for their profile: ladder history and every replay on the site.</p>`
+    + `<form class="lfind" action="${h(u("/ladder"))}" method="get" role="search"><input type="search" name="q" value="${h(q)}" placeholder="Find a player" aria-label="Find a player on the ladder"><button type="submit">Search</button></form></section>`
     + `<nav class="lcards" aria-label="Ladders">${tabs}</nav>`
     + `<div class="lbody f-${q ? "all" : ladderFac(cur.board)}">${podium}${summaryPanel(sum, cur.board)}<h2 class="ltitle">${title}</h2>`
-    + (rows.length ? `<div class="lscroll"><table class="ladder"><thead><tr><th class="lrank">Rank</th><th class="lmv">24h</th>${q ? "<th>Ladder</th>" : ""}<th>Commander</th><th class="num">Rating</th><th class="num">Record</th><th>Win rate</th><th class="num"></th></tr></thead><tbody>${tr}</tbody></table></div>` : '<p class="mute">No commander by that name is on any ladder.</p>')
+    + (rows.length ? `<div class="lscroll"><table class="ladder"><thead><tr><th class="lrank">Rank</th><th class="lmv">24h</th>${q ? "<th>Ladder</th>" : ""}<th>Player</th><th class="num">Rating</th><th class="num">Record</th><th>Win rate</th><th class="num"></th></tr></thead><tbody>${tr}</tbody></table></div>` : '<p class="mute">No commander by that name is on any ladder.</p>')
     + pages + "</div>";
   return C.page(q ? `${q} on the Dawn of War IV ladder` : `${boardLabel(cur)} ladder: Dawn of War IV`, body, { wide: true, og });
 }
@@ -1426,7 +1426,7 @@ async function uploadPage(C) {
     + `<li><b>Play a match</b><span>It is saved on its own to <code>Documents\\DawnOfWar4\\Replays</code>.</span></li>`
     + `<li><b>Upload it here</b><span>Sign in with Steam and drop the file. You get a page with build orders, an army chart and trades.</span></li></ol>`;
   if (!s) {
-    const body = `<div class="head"><h1>Upload replays</h1><p class="lede">Uploading needs a Steam sign-in, so every replay and comment has a name on it.</p><a class="btn" href="${h(u("/login?next=" + u("/upload")))}">Sign in with Steam</a></div>`
+    const body = `<div class="head band a-up">${bandArt()}<h1>Upload replays</h1><p class="lede">Uploading needs a Steam sign-in, so every replay and comment has a name on it.</p><a class="btn" href="${h(u("/login?next=" + u("/upload")))}">Sign in with Steam</a></div>`
       + `${steps}<p>New to this? The <a href="${h(u("/guide"))}">step-by-step upload guide</a> walks through each part, with screenshots of where to click.</p>`;
     return C.page("Upload replays", body);
   }
@@ -1435,7 +1435,7 @@ async function uploadPage(C) {
     ? `<label>Tournament, optional<select id="tour"><option value="">Not a tournament game</option>${tours.map((t) => `<option value="${t.id}">${h(t.name)}</option>`).join("")}</select></label>`
       + '<label>Round or match, optional<input type="text" id="round" maxlength="40" placeholder="Quarter-final, game 2"></label>'
     : "";
-  const body = `<div class="head"><h1>Upload replays</h1><p class="lede">Drop one or more <code>.replay</code> files. They are read in your browser as they upload: players, factions, length, build orders.</p></div>
+  const body = `<div class="head band a-up">${bandArt()}<h1>Upload replays</h1><p class="lede">Drop one or more <code>.replay</code> files. They are read in your browser as they upload: players, factions, length, build orders.</p></div>
 <div class="uploader" data-csrf="${h(s.csrf)}" data-endpoint="${h(u("/api/upload"))}">
 <div class="drop" id="drop" tabindex="0" role="button"><b>Drop replay files here</b><span>or click to choose. Your replays are in <code>Documents\\DawnOfWar4\\Replays</code>. <a href="${h(u("/guide"))}">Step-by-step guide</a></span></div>
 <input type="file" id="file" accept=".replay" multiple hidden>
@@ -1513,7 +1513,7 @@ async function tournamentsPage(C) {
       + `<div class="tc">${t.n} replay${t.n === 1 ? "" : "s"}</div></li>`).join("")}</ul>`
     : '<p class="empty">No tournaments yet. Organising one? Ask in the Discord and it gets a page here.</p>';
   const admin = s && s.admin ? `<section class="tadmin"><h2>Add a tournament</h2>${tourForm(s, null, "/tournaments/new", "Add tournament")}<p class="mute small">Only admins see this.</p></section>` : "";
-  const body = `<div class="head"><h1>Tournaments</h1><p class="lede">Replays from community tournaments, grouped by event and round. Players can tag their own uploads while a tournament is open.</p></div>`
+  const body = `<div class="head band a-tour">${bandArt()}<h1>Tournaments</h1><p class="lede">Replays from community tournaments, grouped by event and round. Players can tag their own uploads while a tournament is open.</p></div>`
     + `<div class="discord"><div><b>Dawn of War IV Tournament Hub</b><p>Brackets, sign-ups, casts and results are organised on Discord.</p></div><a class="btn" href="${DISCORD}">Join the Discord</a></div>`
     + list + admin;
   return C.page("Tournaments, DoW4 Central", body, { og: { title: "DoW4 tournaments", description: "Dawn of War IV tournament replays, grouped by event and round." } });
@@ -1578,7 +1578,7 @@ async function downloadsPage(C) {
   const sz = Object.fromEntries(Object.keys(files).map((k, i) => [k, mb(sizes[i])]));
   const v = (id) => (m[id] ? "version " + h(m[id].version) : "");
   const card = (cls, title, text, meta, href, btn) => `<div class="dlcard${cls ? " " + cls : ""}"><h3>${title}</h3><p>${text}</p><span class="meta">${h(meta.filter(Boolean).join(" · "))}</span><a class="btn" href="${href}">${h(btn)}</a></div>`;
-  const body = `<div class="head"><h1>Downloads</h1><p class="lede">Everything we make for Dawn of War IV. Free, no account needed. Works on game patch 1.0.7.</p></div>
+  const body = `<div class="head band a-dl">${bandArt()}<h1>Downloads</h1><p class="lede">Everything we make for Dawn of War IV. Free, no account needed. Works on game patch 1.0.7.</p></div>
 <div class="discord"><div><b>Dawn of War IV Tournament Hub</b><p>Questions, bug reports, tournaments and casts. Come say hi.</p></div><a class="btn" href="${DISCORD}">Join the Discord</a></div>
 <h2>Start here</h2>
 <div class="dlgrid">
@@ -1829,7 +1829,7 @@ function privacyPage(C) {
 
 async function statsPage(C) {
   const n = await C.db.prepare("select count(*) as n from replays where duration>=60").first();
-  const body = `<div id="statsroot" class="loading" data-patch="${h(C.q("patch"))}" data-mode="${h(C.q("mode"))}"><div class="stats"><div class="head"><h1>Stats</h1><p class="lede">Reading games…</p></div></div></div>`;
+  const body = `<div id="statsroot" class="loading" data-patch="${h(C.q("patch"))}" data-mode="${h(C.q("mode"))}"><div class="stats"><div class="head band a-stats">${bandArt()}<h1>Stats</h1><p class="lede">Reading games…</p></div></div></div>`;
   return C.page("Stats", body, { wide: true, og: { title: "DoW4 Central: stats", description: `Faction win rates, matchups, openings and units from ${n.n} shared Dawn of War IV games.` } });
 }
 
@@ -2099,6 +2099,10 @@ async function storeReplay(C, s, source) {
   ]);
   await linkSlot(db, rid, meSlot, s.steam_id);
   return C.send(201, { id: rid, updated: false, url: url(rid), ...out });
+}
+
+function bandArt() {
+  return `<span class="artbox"><img class="art" src="${h(u("/static/img/ladder-hero.webp"))}" alt="" width="1100" height="541" decoding="async"></span>`;
 }
 
 async function apiList(C) {

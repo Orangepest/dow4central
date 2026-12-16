@@ -1,5 +1,5 @@
 import { setData, expandLite, newestVersion, TPS, display, mmss, h } from "./lib.js";
-import { tradesParts, rosterFill, boFill, perfHtml, statsBody, profileBody } from "./views.js?2";
+import { tradesParts, rosterFill, boFill, perfHtml, statsBody, profileBody } from "./views.js?3";
 import { perfRows } from "./stats.js";
 import { h2hHtml } from "./h2h.js";
 import { playerCardHtml } from "./card.js";
@@ -46,7 +46,7 @@ async function stats(el) {
   try {
     const [, games] = await Promise.all([loadData(), loadGames()]);
     if (!games.length) {
-      el.innerHTML = '<div class="stats"><div class="head"><h1>Stats</h1><p class="lede">No games yet on this patch. Faction win rates, matchups, openings and unit picks appear here as replays are uploaded.</p><a class="btn" href="/upload">Upload replays</a></div></div>';
+      el.innerHTML = '<div class="stats"><div class="head band a-stats"><span class="artbox"><img class="art" src="/static/img/ladder-hero.webp" alt="" width="1100" height="541"></span><h1>Stats</h1><p class="lede">No games yet on this patch. Faction win rates, matchups, openings and unit picks appear here as replays are uploaded.</p><a class="btn" href="/upload">Upload replays</a></div></div>';
       el.classList.remove("loading");
       return;
     }
