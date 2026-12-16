@@ -1,4 +1,4 @@
-import { setData, expandLite, newestVersion, TPS } from "./lib.js";
+import { setData, expandLite, newestVersion, TPS, display, mmss, h } from "./lib.js";
 import { tradesParts, rosterFill, boFill, perfHtml, statsBody, profileBody } from "./views.js";
 import { perfRows } from "./stats.js";
 import { h2hHtml } from "./h2h.js";
@@ -60,6 +60,47 @@ async function stats(el) {
   } catch (e) {
     console.error(e);
     fail(el, "the stats");
+  }
+}
+
+async function unitGames(el) {
+  try {
+    const [, games] = await Promise.all([loadData(), loadGames()]);
+    const want = display(el.dataset.ident);
+    const f = el.dataset.faction;
+    let n = 0, built = 0, wb = 0, rb = 0, wn = 0, rn = 0, count = 0;
+    const firsts = [], recent = [];
+    for (const g of games) {
+      if ((g.duration || 0) < 240) continue;
+      for (const p of g.meta.players) {
+        if (p.faction !== f || p.name === "AI Player") continue;
+        n++;
+        const ev = p.events.filter((e) => e[1] === "unit" && display(e[2]) === want);
+        if (ev.length) {
+          built++;
+          count += ev.length;
+          firsts.push(ev[0][0] / TPS);
+          if (p.won !== null) { rb++; if (p.won) wb++; }
+          if (recent.length < 6) recent.push([g, p]);
+        } else if (p.won !== null) { rn++; if (p.won) wn++; }
+      }
+    }
+    if (!n) { el.remove(); return; }
+    firsts.sort((a, b) => a - b);
+    const pct = (a, b) => b ? Math.round(100 * a / b) + "%" : "–";
+    const med = firsts.length ? mmss(Math.round(firsts[firsts.length >> 1])) : "–";
+    const rows = [
+      ["Built in", `${built} of ${n} games as this faction (${pct(built, n)})`],
+      built ? ["Squads per game", (count / built).toFixed(1)] : null,
+      built ? ["Usual first one", `${med} in`] : null,
+      rb ? ["Win rate when built", `${pct(wb, rb)} <span class="mute">(${rb} games)</span>`] : null,
+      rn ? ["Win rate without it", `${pct(wn, rn)} <span class="mute">(${rn} games)</span>`] : null,
+    ].filter(Boolean).map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("");
+    const list = recent.map(([g, p]) => `<li><a href="/r/${encodeURIComponent(g.id)}">${h(g.map)}</a> <span class="mute">${h(p.name)}, ${mmss(g.duration)}</span></li>`).join("");
+    el.innerHTML = `<h2>In shared games</h2><p class="mute small">From ${n} player-game${n === 1 ? "" : "s"} uploaded to the site, 4 minutes or longer. Win rates with few games swing a lot.</p><div class="ugrid"><dl class="ustats">${rows}</dl>${list ? `<div><h3>Games with it</h3><ul class="ugames">${list}</ul></div>` : ""}</div>`;
+  } catch (e) {
+    console.error(e);
+    el.remove();
   }
 }
 
@@ -161,6 +202,8 @@ if (prof) {
   import("./app.js?4");
   const st = $("#statsroot");
   if (st) stats(st);
+  const ug = $("#unitgames");
+  if (ug) unitGames(ug);
   tabs();
   const ps = $("#perfsec");
   if (ps) perf(ps);

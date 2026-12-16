@@ -2,6 +2,7 @@ import { EmailMessage } from "cloudflare:email";
 import names from "../public/static/data/names.json";
 import units from "../public/static/data/units.json";
 import icons from "../public/static/data/icons.json";
+import unitPages from "./unitpages.json";
 import {
   FACTIONS, TPS, pyRound, clean, h, u, quote, mmss, ago, iso, ymd, dayMonYearTime, verShort, cmpVersion, newestVersion, jsonScript,
   nameKey, display, commanderName, fac, replayTable, renderComment, preview, TIME_RE, setData, expandLite, now, dayMonYear,
@@ -17,7 +18,10 @@ const STATE_COOKIE = "dr_st";
 const SESSION_SECONDS = 60 * 86400;
 const PER_PAGE = 40;
 const MAX_BYTES = 20 * 1024 * 1024;
-const SITEMAP_EXTRA = () => [];
+const SITEMAP_EXTRA = () => ["/units", ...unitPages.units.map((x) => `/units/${x.faction}/${x.slug}`)];
+const UCOST = ["req", "power", "dominion", "waaagh"];
+const TYPE_NAME = { Type_Infantry: "Infantry", Type_HeavyInfantry: "Heavy infantry", Type_Vehicle: "Vehicle", Type_Walker: "Walker", Type_Bike: "Bike", Type_Cavalry: "Cavalry", Type_Hero: "Hero", Type_Monster: "Monster" };
+const PHASE_NAME = { Phase_Early: "Early game", Phase_Mid: "Mid game", Phase_Late: "Late game" };
 const MAX_TOTAL = 900 * 1024 * 1024;
 const MIN_TICKS = 30 * TPS;
 const MODS = "https://lunarmerlin.net/dow4/";
@@ -196,7 +200,7 @@ class Ctx {
         || (href === "/upload" && path === "/guide") || (href === "/downloads" && path === "/mods") || (href === "/tournaments" && path.startsWith("/t/"));
       return `<a href="${h(u(href))}"${cls ? ` class="${cls}"` : ""}${here ? ' aria-current="page"' : ""}>${label}</a>`;
     };
-    const links = [nav("/", "Replays"), nav("/tournaments", "Tournaments"), nav("/stats", "Stats"), nav("/upload", "Upload"), nav("/downloads", "Downloads")]
+    const links = [nav("/", "Replays"), nav("/tournaments", "Tournaments"), nav("/stats", "Stats"), nav("/units", "Units"), nav("/upload", "Upload"), nav("/downloads", "Downloads")]
       .concat(s ? [nav("/u/" + s.steam_id, "Profile")] : [])
       .concat(s && s.admin ? [nav("/admin", "Admin")] : [])
       .concat([nav("/corner", `<img src="${h(u("/static/img/logo.jpg"))}" alt="" width="22" height="22">Bikerush's corner`, "cornerlink")]).join("");
@@ -213,7 +217,7 @@ ${this.ogTags(title, og)}${this.test ? '<meta name="robots" content="noindex">\n
 ${this.test ? "" : `<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${ADSENSE}" crossorigin="anonymous"></script>`}
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Michroma&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="${u("/static/css/style.css?20")}">
+<link rel="stylesheet" href="${u("/static/css/style.css?22")}">
 </head>
 <body>
 <header class="top"><div class="bar">
@@ -227,7 +231,7 @@ ${this.test ? '<div class="testbar">Preview of the new site. Data here is a copy
 ${body}
 </main>
 <footer class="foot"><div><span>Replays play back in game with <a href="${h(u("/downloads"))}">Dow4Replays or Dow4Observer</a>, on the patch they were recorded on. <a href="${DISCORD}">Discord: Dawn of War IV Tournament Hub</a></span><span>Fan site. Not affiliated with Games Workshop, King Art or Deep Silver. <a href="${h(u("/privacy"))}">Privacy</a></span></div></footer>
-${script}<script type="module" src="${u("/static/js/client.js?15")}"></script>
+${script}<script type="module" src="${u("/static/js/client.js?17")}"></script>
 </body>
 </html>`;
     return this.send(code, doc);
@@ -459,6 +463,68 @@ async function sitemap(C) {
     + urls.map(([p, d, f]) => `<url><loc>${esc(C.site + p)}</loc>${d ? `<lastmod>${d}</lastmod>` : ""}<changefreq>${f}</changefreq></url>`).join("\n")
     + "\n</urlset>\n";
   return C.send(200, xml, "application/xml; charset=utf-8", { "Cache-Control": "public, max-age=3600" });
+}
+
+function unitLink(x) {
+  return `<a class="ulink" href="${h(u(`/units/${x.faction}/${unitPages.units.find((y) => y.id === x.id)?.slug || ""}`))}">${icon(x.id)}${h(x.name)}</a>`;
+}
+
+function unitsIndex(C) {
+  const cols = Object.keys(FACTIONS).map((f) => {
+    const list = unitPages.units.filter((x) => x.faction === f);
+    if (!list.length) return "";
+    const rows = list.map((x) => `<tr><td><a class="ulink" href="${h(u(`/units/${f}/${x.slug}`))}">${icon(x.id)}<b>${h(x.name)}</b></a></td><td class="mute">${h(x.role)}</td>`
+      + `<td>${Object.keys(x.cost).length ? costHtml(x.cost, UCOST) : '<span class="mute">not built</span>'}</td><td class="num">${fmtComma(x.hp)}</td><td class="num">${x.armor}</td></tr>`).join("");
+    return `<section class="ufac"><h2>${fac(f)}${h(FACTIONS[f])}</h2><table class="utable"><thead><tr><th>Unit</th><th>Role</th><th>Cost</th><th class="num">HP</th><th class="num">Armour</th></tr></thead><tbody>${rows}</tbody></table></section>`;
+  }).join("");
+  const body = `<div class="head"><h1>Units</h1><p class="lede">Every Dawn of War IV multiplayer unit with its cost, health, armour and weapons, read from the game files (data build ${h(String(unitPages.build).split("\n")[0].split(".")[0])}). Each unit page shows which units it beats in a straight fight.</p></div>${cols}`;
+  return C.page("Dawn of War IV units: costs, HP, armour, weapons", body, { wide: true, og: { title: "Dawn of War IV units", description: "Costs, health, armour, weapons and matchups for every Dawn of War IV multiplayer unit, from the game files." } });
+}
+
+function unitPage(C, f, slug) {
+  const x = unitPages.units.find((y) => y.faction === f && y.slug === slug);
+  if (!x) return C.notFound("Unit not found");
+  const groups = [];
+  for (const m of x.models) {
+    const key = JSON.stringify([m.hp, m.speed, m.weapons]);
+    const g = groups.find((y) => y.key === key);
+    if (g) g.count += m.count;
+    else groups.push({ key, ...m });
+  }
+  const models = groups.reduce((a, g) => a + g.count, 0);
+  const type = x.tags.map((t) => TYPE_NAME[t]).filter(Boolean).join(", ");
+  const phase = x.tags.map((t) => PHASE_NAME[t]).filter(Boolean).join(", ");
+  const facts = [
+    ["Cost", Object.keys(x.cost).length ? costHtml(x.cost, UCOST) : '<span class="mute">Not built from a structure</span>'],
+    x.build_time ? ["Build time", `${pyRound(x.build_time)} s`] : null,
+    x.building ? ["Built at", h(x.building)] : null,
+    ["Models", String(models)],
+    ["Health", `${fmtComma(x.hp)}${models > 1 ? ` <span class="mute">(${groups.map((g) => `${g.count} × ${fmtComma(g.hp)}`).join(" + ")})</span>` : ""}`],
+    ["Armour", String(x.armor)],
+    x.invuln ? ["Invulnerable save", `${x.invuln}%`] : null,
+    ["Speed", String(groups[0] ? groups[0].speed : "")],
+    type ? ["Type", h(type)] : null,
+    phase ? ["Tier", h(phase)] : null,
+    x.melee_specialist ? ["Melee specialist", "Yes: takes 30% less melee damage"] : null,
+  ].filter(Boolean).map(([k, v]) => `<dt>${h(k)}</dt><dd>${v}</dd>`).join("");
+  const wrows = groups.flatMap((g) => g.weapons.map((w) => `<tr><td>${h(w.name)}${groups.length > 1 ? ` <span class="mute">(${g.count} model${g.count === 1 ? "" : "s"})</span>` : ""}</td><td>${w.kind === "melee" ? "Melee" : "Ranged"}${w.flame ? ", flame" : ""}${w.blast ? `, blast ${w.blast} m` : ""}</td><td class="num">${w.dps}</td><td class="num">${w.ap}</td></tr>`)).join("");
+  const res = (r) => r.win ? `<span class="up">wins, ${r.left}% HP left</span>` : r.loss ? `<span class="down">loses, they keep ${r.left}%</span>` : "draw";
+  const val = (r) => r.cost === null ? "" : r.cost >= 99 ? "<span class=\"mute\">free win</span>" : `<span class="mute">${r.cost.toFixed(2)}× per cost</span>`;
+  const mlist = (title, list, note) => list.length ? `<div class="mu"><h3>${h(title)}</h3><ul>${list.map((r) => `<li>${unitLink(r)} <span class="fac-s">${h(FACTIONS[r.faction] || r.faction)}</span> ${res(r)} <span class="mute">in ${r.time} s, ${r.mode}</span> ${note ? val(r) : ""}</li>`).join("")}</ul></div>` : "";
+  const same = unitPages.units.filter((y) => y.faction === f && y.id !== x.id);
+  const body = `<p class="crumbs"><a href="${h(u("/units"))}">Units</a> / ${h(FACTIONS[f])}</p>`
+    + `<div class="uhead">${icon(x.id, "ic xl")}<div><h1>${h(x.name)}</h1><p class="lede">${fac(f)}${h(FACTIONS[f])} · ${h(x.role)}</p>${x.desc.length ? `<ul class="udesc">${x.desc.map((d) => `<li>${h(d)}</li>`).join("")}</ul>` : ""}</div></div>`
+    + `<div class="ugrid"><section><h2>Stats</h2><dl class="ustats">${facts}</dl></section>`
+    + `<section><h2>Weapons</h2><table class="utable"><thead><tr><th>Weapon</th><th>Kind</th><th class="num">DPS per model</th><th class="num">Armour pierce</th></tr></thead><tbody>${wrows || '<tr><td colspan="4" class="mute">No weapons.</td></tr>'}</tbody></table></section></div>`
+    + `<section class="ugame" id="unitgames" data-ident="${h(x.id)}" data-faction="${h(f)}"></section>`
+    + `<section><h2>Matchups</h2><p class="mute small">A straight fight between one full squad of each, both untouched, simulated from the game's own weapon and armour values. Upgrades, abilities, cover and micro are left out, so treat it as a guide to who trades well, not a prediction. Summoned units are left out.</p>`
+    + `<div class="mugrid">${mlist("Beats", x.best.filter((r) => r.win))}${mlist("Loses to", x.worst.filter((r) => r.loss))}</div></section>`
+    + `<section><h2>Other ${h(FACTIONS[f])} units</h2><p class="ulinks">${same.map((y) => `<a class="ulink" href="${h(u(`/units/${f}/${y.slug}`))}">${icon(y.id)}${h(y.name)}</a>`).join("")}</p></section>`;
+  const costTxt = Object.entries(x.cost).map(([k, v]) => `${v} ${k}`).join(", ");
+  return C.page(`${x.name} (${FACTIONS[f]}): stats, weapons, matchups`, body, {
+    wide: true,
+    og: { title: `${x.name}, ${FACTIONS[f]}: Dawn of War IV unit`, description: `${x.name} in Dawn of War IV: ${costTxt ? costTxt + ", " : ""}${fmtComma(x.hp)} HP over ${models} model${models === 1 ? "" : "s"}, armour ${x.armor}. Weapons, damage and the units it beats.` },
+  });
 }
 
 async function loadReplay(C, rid) {
@@ -1686,6 +1752,8 @@ async function handleGet(C) {
   if (p === "/privacy") return privacyPage(C);
   if (p === "/admin" || p.startsWith("/admin/")) return admin(C, p.slice(6));
   if (p === "/sitemap.xml") return sitemap(C);
+  if (p === "/units") return unitsIndex(C);
+  if ((m = /^\/units\/(spm|ork|nec|adm)\/([a-z0-9-]{1,80})$/.exec(p))) return unitPage(C, m[1], m[2]);
   if (p === "/ads.txt") return C.send(200, `google.com, ${ADSENSE.replace("ca-", "")}, DIRECT, f08c47fec0942fa0\n`, "text/plain; charset=utf-8");
   if (p === "/me") return me(C);
   if (p === "/login") return login(C);
