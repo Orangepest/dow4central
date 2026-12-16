@@ -288,7 +288,7 @@ export function playersHtml(players, link = true) {
   return out.join("");
 }
 
-const NORES = '<span class="mute" title="Not recorded. Only surrenders are saved in the replay.">–</span>';
+const NORES = '<span class="mute" title="Not recorded. The replay file does not say who won.">–</span>';
 
 export function resultText(r, players) {
   if (r.winner_team === null || r.winner_team === undefined) return NORES;

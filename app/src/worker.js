@@ -1016,10 +1016,11 @@ async function replay(C, rid) {
   if (r.winner_team !== null) {
     const loser = players.find((p) => p.slot === (res || {}).loser_slot);
     let txt = h(players.filter((p) => p.won).map((p) => p.name).join(" & ")) + " won";
-    if (loser) txt += `<span class="sub">${h(loser.name)} surrendered at ${mmss(((res || {}).tick || 0) / TPS)}</span>`;
+    if (loser && res.how === "objective") txt += `<span class="sub">${h(loser.name)}'s HQ fell at ${mmss((res.tick || 0) / TPS)}</span>`;
+    else if (loser) txt += `<span class="sub">${h(loser.name)} surrendered at ${mmss(((res || {}).tick || 0) / TPS)}</span>`;
     else if (res && res.how) txt += `<span class="sub">${h({ objective: "Won on the objective", quit: "The other side quit", disconnect: "The other side disconnected", surrender: "The other side surrendered", reported: "Result reported by Dow4Replays" }[res.how] || "Result reported by Dow4Replays")}</span>`;
     facts.push(["Result", `<span class="spoil">${txt}</span>`]);
-  } else facts.push(["Result", '<span class="mute">Not recorded</span><span class="sub">Only surrenders are in the replay</span>']);
+  } else facts.push(["Result", '<span class="mute">Not recorded</span><span class="sub">The replay file does not say who won. Dow4Replays records it for matches it uploads</span>']);
   facts.push(["Patch", h(verShort(r.version)) + (old ? '<span class="sub warn">Older than the newest patch. Will probably desync.</span>' : "")]);
   facts.push(["Played", `<time datetime="${iso(r.played)}">${h(dayMonYearTime(r.played))}</time>`]);
   const needs = [];
