@@ -1017,6 +1017,7 @@ async function replay(C, rid) {
     const loser = players.find((p) => p.slot === (res || {}).loser_slot);
     let txt = h(players.filter((p) => p.won).map((p) => p.name).join(" & ")) + " won";
     if (loser) txt += `<span class="sub">${h(loser.name)} surrendered at ${mmss(((res || {}).tick || 0) / TPS)}</span>`;
+    else if (res && res.how) txt += `<span class="sub">${h({ objective: "Won on the objective", quit: "The other side quit", disconnect: "The other side disconnected", surrender: "The other side surrendered", reported: "Result reported by Dow4Replays" }[res.how] || "Result reported by Dow4Replays")}</span>`;
     facts.push(["Result", `<span class="spoil">${txt}</span>`]);
   } else facts.push(["Result", '<span class="mute">Not recorded</span><span class="sub">Only surrenders are in the replay</span>']);
   facts.push(["Patch", h(verShort(r.version)) + (old ? '<span class="sub warn">Older than the newest patch. Will probably desync.</span>' : "")]);
@@ -2037,17 +2038,32 @@ async function storeReplay(C, s, source) {
   const url = (id) => C.site + "/r/" + id;
   if (dup) {
     await linkSlot(db, dup.id, meSlot, s.steam_id);
+    await fillWinner(dup.id);
     return C.send(409, { error: "this replay is already on the site", id: dup.id, url: url(dup.id) });
   }
   const same = fp
     ? await db.prepare("select id, kcover, duration from replays where stream=? or fp=? order by uploaded limit 1").bind(lite.stream, fp).first()
     : await db.prepare("select id, kcover, duration from replays where stream=? limit 1").bind(lite.stream).first();
-  const winner = (lite.result || {}).winner_team;
+  let winner = (lite.result || {}).winner_team;
+  let liteOut = liteText;
+  const modRes = source === "mod" ? C.q("result") : "";
+  const modHow = { outcome: "objective", quit: "quit", disconnect: "disconnect", surrender: "surrender" }[C.q("how")] || "reported";
+  if (!Number.isInteger(winner) && meSlot && (modRes === "won" || modRes === "lost")) {
+    const me = lite.players.find((p) => p.slot === meSlot);
+    const teams = [...new Set(lite.players.map((p) => p.team))];
+    if (me && teams.length === 2) {
+      winner = modRes === "won" ? me.team : teams.find((t) => t !== me.team);
+      lite.result = { how: modHow, winner_team: winner, reported_slot: meSlot };
+      liteOut = JSON.stringify(lite);
+    }
+  }
+  const fillWinner = (id) => Number.isInteger(winner) ? db.prepare("update replays set winner_team=? where id=? and winner_team is null").bind(winner, id).run().catch(() => null) : null;
   const out = { map: lite.map, duration: lite.duration, players: lite.players.map((p) => ({ name: p.name, faction: p.faction })) };
   if (same) {
     const better = lite.duration > (same.duration || 0) + 5 || (lite.duration >= (same.duration || 0) - 5 && kcover > (same.kcover ?? -1));
     if (!better) {
       await linkSlot(db, same.id, meSlot, s.steam_id);
+      await fillWinner(same.id);
       return C.send(409, { error: "this match is already on the site", id: same.id, url: url(same.id), duplicate: true });
     }
     const rid = same.id;
@@ -2055,7 +2071,7 @@ async function storeReplay(C, s, source) {
     await keep(rid);
     await db.batch([
       db.prepare("update replays set sha256=?, size=?, stored=?, lite=?, kcover=?, duration=?, winner_team=coalesce(?, winner_team), fp=coalesce(fp, ?), stream=? where id=?")
-        .bind(sha256, rawSize, packed ? stored : null, liteText, kcover, lite.duration, Number.isInteger(winner) ? winner : null, fp, lite.stream, rid),
+        .bind(sha256, rawSize, packed ? stored : null, liteOut, kcover, lite.duration, Number.isInteger(winner) ? winner : null, fp, lite.stream, rid),
       db.prepare("delete from replay_players where replay_id=?").bind(rid),
       ...playerStmts(db, rid, lite),
       ...links.map((l) => db.prepare("update replay_players set steam_id=? where replay_id=? and slot=?").bind(l.steam_id, rid, l.slot)),
@@ -2077,7 +2093,7 @@ async function storeReplay(C, s, source) {
     db.prepare("insert into replays(id,sha256,uploader_id,uploaded,played,title,version,scenario,map,duration,single,balance,spectator,size,stored,source,match_id,winner_team,lite,stream,kcover,tournament_id,t_round,fp) values(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
       .bind(rid, sha256, s.steam_id, t, played, clean(C.q("title"), 100), clean(lite.version, 80), clean(lite.scenario, 120), clean(lite.map, 120), lite.duration,
         lite.single ? 1 : 0, clean(bal, 40), C.q("spectator") === "1" || (lite.spectators || []).length ? 1 : 0, rawSize, packed ? stored : null, source, null,
-        Number.isInteger(winner) ? winner : null, liteText, lite.stream, kcover, tid, tid ? clean(C.q("round"), 40) : null, fp),
+        Number.isInteger(winner) ? winner : null, liteOut, lite.stream, kcover, tid, tid ? clean(C.q("round"), 40) : null, fp),
     ...playerStmts(db, rid, lite),
   ]);
   await linkSlot(db, rid, meSlot, s.steam_id);
