@@ -20,7 +20,8 @@ const SESSION_SECONDS = 60 * 86400;
 const PER_PAGE = 40;
 const MAX_BYTES = 20 * 1024 * 1024;
 const UNITS_PUBLIC = false;
-const SITEMAP_EXTRA = () => ["/patches", ...patchNotes.map((x) => "/patches/" + x.build), ...(UNITS_PUBLIC ? ["/units", ...unitPages.units.map((x) => `/units/${x.faction}/${x.slug}`)] : [])];
+const LADDER_PUBLIC = false;
+const SITEMAP_EXTRA = () => [...(LADDER_PUBLIC ? ["/ladder"] : []), "/patches", ...patchNotes.map((x) => "/patches/" + x.build), ...(UNITS_PUBLIC ? ["/units", ...unitPages.units.map((x) => `/units/${x.faction}/${x.slug}`)] : [])];
 const UCOST = ["req", "power", "dominion", "waaagh"];
 const TYPE_NAME = { Type_Infantry: "Infantry", Type_HeavyInfantry: "Heavy infantry", Type_Vehicle: "Vehicle", Type_Walker: "Walker", Type_Bike: "Bike", Type_Cavalry: "Cavalry", Type_Hero: "Hero", Type_Monster: "Monster" };
 const PHASE_NAME = { Phase_Early: "Early game", Phase_Mid: "Mid game", Phase_Late: "Late game" };
@@ -202,7 +203,7 @@ class Ctx {
         || (href === "/upload" && path === "/guide") || (href === "/downloads" && path === "/mods") || (href === "/tournaments" && path.startsWith("/t/"));
       return `<a href="${h(u(href))}"${cls ? ` class="${cls}"` : ""}${here ? ' aria-current="page"' : ""}>${label}</a>`;
     };
-    const links = [nav("/", "Replays"), nav("/tournaments", "Tournaments"), nav("/stats", "Stats"), ...(UNITS_PUBLIC ? [nav("/units", "Units")] : []), nav("/upload", "Upload"), nav("/downloads", "Downloads")]
+    const links = [nav("/", "Replays"), nav("/tournaments", "Tournaments"), nav("/stats", "Stats"), ...(LADDER_PUBLIC ? [nav("/ladder", "Ladder")] : []), ...(UNITS_PUBLIC ? [nav("/units", "Units")] : []), nav("/upload", "Upload"), nav("/downloads", "Downloads")]
       .concat(s ? [nav("/u/" + s.steam_id, "Profile")] : [])
       .concat(s && s.admin ? [nav("/admin", "Admin")] : [])
       .concat([nav("/corner", `<img src="${h(u("/static/img/logo.jpg"))}" alt="" width="22" height="22">Bikerush's corner`, "cornerlink")]).join("");
@@ -219,7 +220,7 @@ ${this.ogTags(title, og)}${this.test ? '<meta name="robots" content="noindex">\n
 ${this.test ? "" : `<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${ADSENSE}" crossorigin="anonymous"></script>`}
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Michroma&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="${u("/static/css/style.css?23")}">
+<link rel="stylesheet" href="${u("/static/css/style.css?25")}">
 </head>
 <body>
 <header class="top"><div class="bar">
@@ -469,6 +470,103 @@ async function sitemap(C) {
 
 function unitLink(x) {
   return `<a class="ulink" href="${h(u(`/units/${x.faction}/${unitPages.units.find((y) => y.id === x.id)?.slug || ""}`))}">${icon(x.id)}${h(x.name)}</a>`;
+}
+
+const LADDER_PER_PAGE = 100;
+
+function boardLabel(b) {
+  const m = /(\d)v(\d)/i.exec(b.board);
+  if (m) return `${m[1]}v${m[2]}`;
+  if (b.board === "all") return "Overall";
+  const f = /^faction-(.+)$/.exec(b.board);
+  if (f) return FACTIONS[f[1]] || `Faction ${f[1]}`;
+  return b.board;
+}
+
+async function apiModLadder(C) {
+  const s = await modAuth(C);
+  if (!s) return C.send(401, { error: "not linked" });
+  if (!s.admin) return C.send(403, { error: "only the site admin can upload the ladder for now" });
+  let buf = new Uint8Array(await C.req.arrayBuffer());
+  if (buf.length > 8 * 1024 * 1024) return C.send(413, { error: "too large" });
+  if (buf[0] === 0x1f && buf[1] === 0x8b) buf = new Uint8Array(await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer());
+  let d;
+  try {
+    d = JSON.parse(new TextDecoder().decode(buf));
+  } catch {
+    return C.send(400, { error: "bad json" });
+  }
+  const board = clean(d.board, 60), season = clean(d.season, 60);
+  if (!board || !Array.isArray(d.rows) || d.rows.length > 200000) return C.send(400, { error: "bad ladder" });
+  const db = C.db;
+  const prev = await db.prepare("select updated from ladder_boards where board=?").bind(board).first();
+  if (prev && now() - prev.updated < 3 * 3600 && C.q("force") !== "1") return C.send(200, { ok: true, skipped: "updated less than 3 hours ago" });
+  const rows = [];
+  for (const r of d.rows) {
+    if (!Array.isArray(r) || r.length < 8) continue;
+    const [rank, uid, name, steam, rating, won, lost, pct] = r;
+    if (!Number.isInteger(rank) || typeof uid !== "string" || !/^[0-9a-f]{8,40}$/.test(uid)) continue;
+    const nm = clean(String(name || ""), 40);
+    rows.push([board, uid, season, rank, nm, nm ? nameKey(nm) : null, /^7656119\d{10}$/.test(String(steam)) ? String(steam) : null,
+      Number(rating) || 0, Number(won) | 0, Number(lost) | 0, Number(pct) | 0]);
+  }
+  const stmts = [db.prepare("delete from ladder where board=?").bind(board)];
+  const per = 9;
+  for (let i = 0; i < rows.length; i += per) {
+    const chunk = rows.slice(i, i + per);
+    stmts.push(db.prepare("insert or replace into ladder(board,user_id,season,rank,name,name_key,steam_id,rating,won,lost,pct) values " + chunk.map(() => "(?,?,?,?,?,?,?,?,?,?,?)").join(","))
+      .bind(...chunk.flat()));
+  }
+  stmts.push(db.prepare("insert or replace into ladder_boards(board,season,kind,players,updated) values(?,?,?,?,?)").bind(board, season, Number(d.kind) | 0, rows.length, now()));
+  await db.batch(stmts);
+  return C.send(200, { ok: true, board, players: rows.length });
+}
+
+async function ladderPage(C) {
+  const db = C.db;
+  const boards = (await db.prepare("select * from ladder_boards order by kind, board").all()).results;
+  const q = C.q("q").trim().slice(0, 40);
+  if (!boards.length) {
+    const body = '<div class="head"><h1>Ladder</h1><p class="lede">The ranked ladder will appear here soon, searchable by player name, which the game itself cannot do.</p></div>';
+    return C.page("Dawn of War IV ladder", body, { og: { title: "Dawn of War IV ranked ladder", description: "Search the Dawn of War IV ranked ladder by player name." } });
+  }
+  const cur = boards.find((b) => b.board === C.q("b")) || boards[0];
+  let page = parseInt(C.q("page", "1"), 10);
+  if (!(page >= 1)) page = 1;
+  const tabs = boards.map((b) => `<a href="${h(u("/ladder?b=" + encodeURIComponent(b.board)))}"${b.board === cur.board && !q ? ' aria-current="page"' : ""}>${h(boardLabel(b))}</a>`).join("");
+  let rows, title, pages = "";
+  if (q) {
+    const like = "%" + nameKey(q).replace(/[%_]/g, "") + "%";
+    rows = (await db.prepare("select * from ladder where name_key like ? order by rank limit 200").bind(like).all()).results;
+    title = `${rows.length}${rows.length === 200 ? "+" : ""} result${rows.length === 1 ? "" : "s"} for “${h(q)}”`;
+  } else {
+    rows = (await db.prepare("select * from ladder where board=? order by rank limit ? offset ?").bind(cur.board, LADDER_PER_PAGE, (page - 1) * LADDER_PER_PAGE).all()).results;
+    const n = Math.ceil(cur.players / LADDER_PER_PAGE);
+    title = `${boardLabel(cur)}: ${fmtComma(cur.players)} players`;
+    if (n > 1) {
+      const l = (p) => h(u(`/ladder?b=${encodeURIComponent(cur.board)}&page=${p}`));
+      pages = `<nav class="pages">${page > 1 ? `<a href="${l(page - 1)}">Higher</a>` : ""}<span>Page ${page} of ${n}</span>${page < n ? `<a href="${l(page + 1)}">Lower</a>` : ""}</nav>`;
+    }
+  }
+  const keys = [...new Set(rows.map((r) => r.name_key).filter(Boolean))];
+  const known = new Set();
+  if (keys.length) {
+    const r = await db.prepare(`select distinct name_key from replay_players where name_key in (${keys.map(() => "?").join(",")})`).bind(...keys).all();
+    for (const x of r.results) known.add(x.name_key);
+  }
+  const blabel = new Map(boards.map((b) => [b.board, boardLabel(b)]));
+  const tr = rows.map((r) => {
+    const games = r.won + r.lost;
+    const nm = r.name ? (known.has(r.name_key) ? `<a href="${h(u("/p/" + quote(r.name_key)))}">${h(r.name)}</a>` : h(r.name)) : '<span class="mute">unknown</span>';
+    return `<tr><td class="num">${r.rank}</td>${q ? `<td>${h(blabel.get(r.board) || r.board)}</td>` : ""}<td>${nm}</td><td class="num">${Math.round(r.rating)}</td><td class="num">${r.won}</td><td class="num">${r.lost}</td><td class="num">${games ? Math.round(100 * r.won / games) + "%" : "–"}</td><td class="num mute">${r.pct ? "top " + r.pct + "%" : ""}</td></tr>`;
+  }).join("");
+  const updated = Math.max(...boards.map((b) => b.updated));
+  const body = `<div class="head"><h1>Ladder</h1><p class="lede">Dawn of War IV ranked ladder, searchable by name. Updated ${h(ago(updated))}. Names link to a player's uploaded replays when the site has some.</p>`
+    + `<form class="go" action="${h(u("/ladder"))}" method="get" role="search"><input type="search" name="q" value="${h(q)}" placeholder="Find a player" aria-label="Find a player on the ladder"><button type="submit">Search</button></form></div>`
+    + `<nav class="ltabs">${tabs}</nav><h2 class="ltitle">${title}</h2>`
+    + (rows.length ? `<table class="utable ladder"><thead><tr><th class="num">Rank</th>${q ? "<th>Ladder</th>" : ""}<th>Player</th><th class="num">Rating</th><th class="num">Won</th><th class="num">Lost</th><th class="num">Win rate</th><th class="num"></th></tr></thead><tbody>${tr}</tbody></table>` : '<p class="mute">No players found.</p>')
+    + pages;
+  return C.page(q ? `${q} on the Dawn of War IV ladder` : "Dawn of War IV ladder", body, { wide: true, og: { title: "Dawn of War IV ranked ladder", description: "Search the Dawn of War IV ranked ladder by player name: rank, rating and wins for every ladder." } });
 }
 
 function patchTitle(x) {
@@ -1793,6 +1891,7 @@ async function handleGet(C) {
   if (p === "/sitemap.xml") return sitemap(C);
   if (p === "/units" && UNITS_PUBLIC) return unitsIndex(C);
   if (p === "/patches") return patchesIndex(C);
+  if (p === "/ladder") return ladderPage(C);
   if ((m = /^\/patches\/(\d{3,8})$/.exec(p))) return patchPage(C, m[1]);
   if (UNITS_PUBLIC && (m = /^\/units\/(spm|ork|nec|adm)\/([a-z0-9-]{1,80})$/.exec(p))) return unitPage(C, m[1], m[2]);
   if (p === "/ads.txt") return C.send(200, `google.com, ${ADSENSE.replace("ca-", "")}, DIRECT, f08c47fec0942fa0\n`, "text/plain; charset=utf-8");
@@ -1811,6 +1910,7 @@ async function handlePost(C) {
   const p = C.path;
   if (p === "/api/upload") return apiUpload(C);
   if (p === "/api/mod/upload") return apiModUpload(C);
+  if (p === "/api/mod/ladder") return apiModLadder(C);
   if (p === "/api/mod/start") return apiModStart(C);
   if (p === "/api/mod/poll") return apiModPoll(C);
   if (p === "/corner/inquiry") return inquiry(C);

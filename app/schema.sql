@@ -52,3 +52,7 @@ create table if not exists mod_keys(id integer primary key autoincrement, hash t
 create index if not exists mk_steam on mod_keys(steam_id);
 create index if not exists r_fp on replays(fp);
 create table if not exists mod_links(code text primary key, poll text, sid text, t real);
+create table if not exists ladder_boards(board text primary key, season text, kind integer, players integer, updated real);
+create table if not exists ladder(board text, user_id text, season text, rank integer, name text, name_key text, steam_id text, rating real, won integer, lost integer, pct integer, primary key(board, user_id));
+create index if not exists ladder_name on ladder(name_key);
+create index if not exists ladder_rank on ladder(board, rank);
