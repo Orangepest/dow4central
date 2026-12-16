@@ -221,7 +221,7 @@ ${this.ogTags(title, og)}${this.test ? '<meta name="robots" content="noindex">\n
 ${this.test ? "" : `<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${ADSENSE}" crossorigin="anonymous"></script>`}
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Michroma&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="${u("/static/css/style.css?26")}">
+<link rel="stylesheet" href="${u("/static/css/style.css?27")}">
 </head>
 <body>
 <header class="top"><div class="bar">
@@ -624,7 +624,7 @@ async function ladderPage(C) {
   }).join("");
   const updated = Math.max(...boards.map((b) => b.updated));
   const season = cur.season || boards[0].season || "";
-  const body = `<section class="lhero"><img class="seal" src="${h(u("/static/img/fac/" + (ladderFac(cur.board) === "all" || q ? "spm" : ladderFac(cur.board)) + ".webp"))}" alt=""><p class="vox">+++ ${h(season)} · Updated ${h(ago(updated))} +++</p><h1>The Ladder</h1>`
+  const body = `<section class="lhero"><img class="art" src="${h(u("/static/img/ladder-hero.webp"))}" alt="" width="1100" height="541"><p class="vox">+++ ${h(season)} · Updated ${h(ago(updated))} +++</p><h1>The Ladder</h1>`
     + `<p class="lede">Every ranked commander in Dawn of War IV, searchable by name, which the game itself cannot do. Names link to a player's replays when the site has some.</p>`
     + `<form class="lfind" action="${h(u("/ladder"))}" method="get" role="search"><input type="search" name="q" value="${h(q)}" placeholder="Find a commander" aria-label="Find a player on the ladder"><button type="submit">Search</button></form></section>`
     + `<nav class="lcards" aria-label="Ladders">${tabs}</nav>`
