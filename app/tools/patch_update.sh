@@ -25,8 +25,10 @@ python3 -I "$APP/tools/patchnotes.py"
 cd "$APP"
 npm test >/dev/null
 npx wrangler deploy 2>&1 | grep -i "version id"
+if [ "$(git branch --show-current)" = main ]; then
 git add src/unitpages.json src/patchnotes.json data
 git commit -qm "Game data for build $tag (steam build $build)" || true
 git push -q origin main || true
+fi
 echo "$build" > "$STATE"
 echo "published patch page for build $tag"
