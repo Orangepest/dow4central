@@ -61,8 +61,16 @@ async function one(f, row) {
   fd.append("sha", await sha256(bytes));
   fd.append("kcover", String(meta.killlog ? meta.killlog.to : -1));
   fd.append("lite", JSON.stringify(makeLite(meta)));
-  fd.append("meta", JSON.stringify(meta));
-  fd.append("file", f, f.name);
+  if (typeof CompressionStream === "function") {
+    const gz = (b) => new Response(b.stream().pipeThrough(new CompressionStream("gzip"))).blob();
+    fd.append("gz", "1");
+    fd.append("rawsize", String(f.size));
+    fd.append("meta", await gz(new Blob([JSON.stringify(meta)])), "meta.json.gz");
+    fd.append("file", await gz(f), f.name);
+  } else {
+    fd.append("meta", JSON.stringify(meta));
+    fd.append("file", f, f.name);
+  }
   const qs = new URLSearchParams({
     title: $("#title").value.trim(), played: String(f.lastModified || 0),
     balance: bal.checked ? (hash.value.trim().replace(/^#/, "") || "yes") : "", spectator: $("#spectator").checked ? "1" : "",

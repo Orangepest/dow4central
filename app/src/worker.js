@@ -148,7 +148,7 @@ class Ctx {
     return true;
   }
 
-  send(code, body, ctype = "text/html; charset=utf-8", extra = {}) {
+  send(code, body, ctype = "text/html; charset=utf-8", extra = {}, init = {}) {
     const headers = new Headers({
       "Content-Type": ctype, "X-Content-Type-Options": "nosniff", "Referrer-Policy": "strict-origin-when-cross-origin",
       "Content-Security-Policy": CSP, "Cache-Control": "no-cache",
@@ -162,7 +162,18 @@ class Ctx {
       body = JSON.stringify(body);
       headers.set("Content-Type", "application/json; charset=utf-8");
     }
-    return new Response(this.req.method === "HEAD" ? null : body, { status: code, headers });
+    return new Response(this.req.method === "HEAD" ? null : body, { status: code, headers, ...init });
+  }
+
+  async serveKv(key, ctype, extra = {}) {
+    const got = await this.env.FILES.getWithMetadata(key, "stream");
+    if (!got || !got.value) return null;
+    if (!(got.metadata && got.metadata.z)) return this.send(200, got.value, ctype, extra);
+    const vary = { ...extra, Vary: "Accept-Encoding" };
+    if (/\bgzip\b/i.test(this.req.headers.get("Accept-Encoding") || "")) {
+      return this.send(200, got.value, ctype, { ...vary, "Content-Encoding": "gzip" }, { encodeBody: "manual" });
+    }
+    return this.send(200, got.value.pipeThrough(new DecompressionStream("gzip")), ctype, vary);
   }
 
   text(code, msg) {
@@ -215,7 +226,7 @@ ${this.test ? '<div class="testbar">Preview of the new site. Data here is a copy
 ${body}
 </main>
 <footer class="foot"><div><span>Replays play back in game with <a href="${h(u("/downloads"))}">Dow4Replays or Dow4Observer</a>, on the patch they were recorded on. <a href="${DISCORD}">Discord: Dawn of War IV Tournament Hub</a></span><span>Fan site. Not affiliated with Games Workshop, King Art or Deep Silver. <a href="${h(u("/privacy"))}">Privacy</a></span></div></footer>
-${script}<script type="module" src="${u("/static/js/client.js?14")}"></script>
+${script}<script type="module" src="${u("/static/js/client.js?15")}"></script>
 </body>
 </html>`;
     return this.send(code, doc);
@@ -1139,11 +1150,11 @@ async function auth(C) {
 async function download(C, rid) {
   const r = await loadReplay(C, rid);
   if (!r) return C.notFound("Replay not found");
-  const file = await C.env.FILES.get("file:" + rid, "stream");
-  if (!file) return C.notFound("Replay file missing");
-  if (C.req.method === "GET") await C.db.prepare("update replays set downloads=downloads+1 where id=?").bind(rid).run();
   const name = `${ymd(r.played)}_${r.map.replace(/[^A-Za-z0-9]/g, "") || "replay"}_${rid}.replay`;
-  return C.send(200, file, "application/octet-stream", { "Content-Disposition": `attachment; filename="${name}"` });
+  const res = await C.serveKv("file:" + rid, "application/octet-stream", { "Content-Disposition": `attachment; filename="${name}"` });
+  if (!res) return C.notFound("Replay file missing");
+  if (C.req.method === "GET") await C.db.prepare("update replays set downloads=downloads+1 where id=?").bind(rid).run();
+  return res;
 }
 
 function claimForm(s, key, action, label, next = "") {
@@ -1451,11 +1462,16 @@ async function storeReplay(C, s, source) {
   } catch {
     return C.send(400, { error: "bad upload" });
   }
-  const file = form.get("file"), metaText = form.get("meta"), liteText = form.get("lite"), sha256 = String(form.get("sha") || "");
-  if (!file || typeof file === "string" || typeof metaText !== "string" || typeof liteText !== "string") return C.send(400, { error: "bad upload" });
+  const file = form.get("file"), metaPart = form.get("meta"), liteText = form.get("lite"), sha256 = String(form.get("sha") || "");
+  const packed = form.get("gz") === "1";
+  if (!file || typeof file === "string" || typeof liteText !== "string") return C.send(400, { error: "bad upload" });
+  if (packed ? !metaPart || typeof metaPart === "string" : typeof metaPart !== "string") return C.send(400, { error: "bad upload" });
   if (file.size <= 0) return C.send(400, { error: "empty upload" });
-  if (file.size > MAX_BYTES) return C.send(413, { error: `replay is bigger than ${MAX_BYTES / 1048576} MB` });
-  if (liteText.length > 1024 * 1024 || metaText.length > MAX_BYTES) return C.send(413, { error: "replay data too large" });
+  const rawSize = packed ? Number(form.get("rawsize")) : file.size;
+  if (!Number.isInteger(rawSize) || rawSize <= 0) return C.send(400, { error: "bad upload" });
+  if (file.size > MAX_BYTES || rawSize > MAX_BYTES) return C.send(413, { error: `replay is bigger than ${MAX_BYTES / 1048576} MB` });
+  const metaSize = packed ? metaPart.size : new Blob([metaPart]).size;
+  if (liteText.length > 1024 * 1024 || metaSize > MAX_BYTES) return C.send(413, { error: "replay data too large" });
   if (!/^[0-9a-f]{64}$/.test(sha256)) return C.send(400, { error: "bad upload" });
   let lite;
   try {
@@ -1468,7 +1484,16 @@ async function storeReplay(C, s, source) {
     return C.send(422, { error: "this replay is empty or under 30 seconds long. That usually means the match never started, or the game closed while it was loading" });
   }
   const head = new Uint8Array(await file.slice(0, 64).arrayBuffer());
-  if (String.fromCharCode(...head).trim()[0] !== "{") return C.send(400, { error: "not a Dawn of War IV replay (not JSON)" });
+  if (packed) {
+    const mh = new Uint8Array(await metaPart.slice(0, 2).arrayBuffer());
+    if (head[0] !== 0x1f || head[1] !== 0x8b || mh[0] !== 0x1f || mh[1] !== 0x8b) return C.send(400, { error: "bad upload (not gzip)" });
+  } else if (String.fromCharCode(...head).trim()[0] !== "{") return C.send(400, { error: "not a Dawn of War IV replay (not JSON)" });
+  const stored = file.size + metaSize;
+  const keep = async (rid) => {
+    const md = packed ? { metadata: { z: 1 } } : {};
+    await C.env.FILES.put("file:" + rid, file.stream(), md);
+    await C.env.FILES.put("meta:" + rid, packed ? metaPart.stream() : metaPart, md);
+  };
   const kcover = Number.isInteger(Number(form.get("kcover"))) ? Number(form.get("kcover")) : -1;
   const db = C.db;
   const meSlot = source === "mod" && /^\d{1,2}$/.test(C.q("me")) ? Number(C.q("me")) : null;
@@ -1492,11 +1517,10 @@ async function storeReplay(C, s, source) {
     }
     const rid = same.id;
     const links = (await db.prepare("select slot, steam_id from replay_players where replay_id=? and steam_id is not null").bind(rid).all()).results;
-    await C.env.FILES.put("file:" + rid, file.stream());
-    await C.env.FILES.put("meta:" + rid, metaText);
+    await keep(rid);
     await db.batch([
-      db.prepare("update replays set sha256=?, size=?, lite=?, kcover=?, duration=?, winner_team=coalesce(?, winner_team), fp=coalesce(fp, ?), stream=? where id=?")
-        .bind(sha256, file.size, liteText, kcover, lite.duration, Number.isInteger(winner) ? winner : null, fp, lite.stream, rid),
+      db.prepare("update replays set sha256=?, size=?, stored=?, lite=?, kcover=?, duration=?, winner_team=coalesce(?, winner_team), fp=coalesce(fp, ?), stream=? where id=?")
+        .bind(sha256, rawSize, packed ? stored : null, liteText, kcover, lite.duration, Number.isInteger(winner) ? winner : null, fp, lite.stream, rid),
       db.prepare("delete from replay_players where replay_id=?").bind(rid),
       ...playerStmts(db, rid, lite),
       ...links.map((l) => db.prepare("update replay_players set steam_id=? where replay_id=? and slot=?").bind(l.steam_id, rid, l.slot)),
@@ -1504,11 +1528,10 @@ async function storeReplay(C, s, source) {
     await linkSlot(db, rid, meSlot, s.steam_id);
     return C.send(200, { id: rid, updated: true, url: url(rid), ...out });
   }
-  const total = await db.prepare("select coalesce(sum(size),0) as n from replays").first();
-  if (total.n + file.size > MAX_TOTAL) return C.send(507, { error: "replay storage is full" });
+  const total = await db.prepare("select coalesce(sum(coalesce(stored,size)),0) as n from replays").first();
+  if (total.n + stored > MAX_TOTAL) return C.send(507, { error: "replay storage is full" });
   const rid = await newId(db);
-  await C.env.FILES.put("file:" + rid, file.stream());
-  await C.env.FILES.put("meta:" + rid, metaText);
+  await keep(rid);
   const t = now();
   let played = Number(C.q("played", "0")) / 1000;
   if (!played || !(t - 3 * 365 * 86400 < played && played <= t + 86400)) played = t;
@@ -1516,9 +1539,9 @@ async function storeReplay(C, s, source) {
   bal = bal === "yes" ? "yes" : bal.replace(/[^0-9a-fA-F]/g, "").slice(0, 12).toLowerCase();
   const tid = await tournamentFor(C, s, C.q("tournament"));
   await db.batch([
-    db.prepare("insert into replays(id,sha256,uploader_id,uploaded,played,title,version,scenario,map,duration,single,balance,spectator,size,source,match_id,winner_team,lite,stream,kcover,tournament_id,t_round,fp) values(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
+    db.prepare("insert into replays(id,sha256,uploader_id,uploaded,played,title,version,scenario,map,duration,single,balance,spectator,size,stored,source,match_id,winner_team,lite,stream,kcover,tournament_id,t_round,fp) values(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
       .bind(rid, sha256, s.steam_id, t, played, clean(C.q("title"), 100), clean(lite.version, 80), clean(lite.scenario, 120), clean(lite.map, 120), lite.duration,
-        lite.single ? 1 : 0, clean(bal, 40), C.q("spectator") === "1" || (lite.spectators || []).length ? 1 : 0, file.size, source, null,
+        lite.single ? 1 : 0, clean(bal, 40), C.q("spectator") === "1" || (lite.spectators || []).length ? 1 : 0, rawSize, packed ? stored : null, source, null,
         Number.isInteger(winner) ? winner : null, liteText, lite.stream, kcover, tid, tid ? clean(C.q("round"), 40) : null, fp),
     ...playerStmts(db, rid, lite),
   ]);
@@ -1557,9 +1580,8 @@ async function apiList(C) {
 async function apiOne(C, rid) {
   const r = await C.db.prepare("select id from replays where id=?").bind(rid).first();
   if (!r) return C.send(404, { error: "not found" });
-  const meta = await C.env.FILES.get("meta:" + rid);
-  if (!meta) return C.send(404, { error: "not found" });
-  return C.send(200, meta, "application/json; charset=utf-8", { "Cache-Control": "public, max-age=60" });
+  const res = await C.serveKv("meta:" + rid, "application/json; charset=utf-8", { "Cache-Control": "public, max-age=60" });
+  return res || C.send(404, { error: "not found" });
 }
 
 const PART = 200;

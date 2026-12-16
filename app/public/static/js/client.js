@@ -166,5 +166,5 @@ if (prof) {
   if (ps) perf(ps);
   const ts = $("#tradesec");
   if (ts) trades(ts);
-  if ($(".uploader")) import("./upload.js");
+  if ($(".uploader")) import("./upload.js?2");
 }

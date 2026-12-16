@@ -7,7 +7,7 @@ create table if not exists admins(steam_id text primary key);
 create table if not exists replays(
   id text primary key, sha256 text unique, uploader_id text, uploaded real, played real,
   title text, version text, scenario text, map text, duration integer, single integer,
-  balance text, spectator integer, size integer, downloads integer default 0,
+  balance text, spectator integer, size integer, stored integer, downloads integer default 0,
   source text default 'upload', match_id text, winner_team integer, lite text, stream text, kcover integer default -1,
   tournament_id integer, t_round text, fp text);
 create index if not exists r_tour on replays(tournament_id);
