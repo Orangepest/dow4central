@@ -22,7 +22,7 @@ const MAX_BYTES = 20 * 1024 * 1024;
 const UNITS_PUBLIC = false;
 const LADDER_PUBLIC = true;
 const LADDER_FACTION = { 1: "spm", 2: "ork", 3: "nec", 4: "adm" };
-const SITEMAP_EXTRA = () => [...(LADDER_PUBLIC ? ["/ladder"] : []), "/patches", ...patchNotes.map((x) => "/patches/" + x.build), ...(UNITS_PUBLIC ? ["/units", ...unitPages.units.map((x) => `/units/${x.faction}/${x.slug}`)] : [])];
+const SITEMAP_EXTRA = () => ["/about", ...(LADDER_PUBLIC ? ["/ladder"] : []), "/patches", ...patchNotes.map((x) => "/patches/" + x.build), ...(UNITS_PUBLIC ? ["/units", ...unitPages.units.map((x) => `/units/${x.faction}/${x.slug}`)] : [])];
 const UCOST = ["req", "power", "dominion", "waaagh"];
 const TYPE_NAME = { Type_Infantry: "Infantry", Type_HeavyInfantry: "Heavy infantry", Type_Vehicle: "Vehicle", Type_Walker: "Walker", Type_Bike: "Bike", Type_Cavalry: "Cavalry", Type_Hero: "Hero", Type_Monster: "Monster" };
 const PHASE_NAME = { Phase_Early: "Early game", Phase_Mid: "Mid game", Phase_Late: "Late game" };
@@ -193,7 +193,17 @@ class Ctx {
     return this.send(303, "", "text/plain", { Location: to, "Set-Cookie": cookies });
   }
 
-  async page(title, body, { code = 200, wide = false, og = null, script = "" } = {}) {
+  canonical() {
+    const keep = new URLSearchParams();
+    for (const k of ["b", "page", "patch"]) {
+      const v = this.url.searchParams.get(k);
+      if (v && !(k === "page" && v === "1")) keep.set(k, v);
+    }
+    const q = keep.toString();
+    return this.url.origin + this.url.pathname + (q ? "?" + q : "");
+  }
+
+  async page(title, body, { code = 200, wide = false, og = null, script = "", noindex = false } = {}) {
     const s = await this.session();
     const who = s
       ? `<a class="me" href="${h(u("/me"))}">${s.avatar ? `<img src="${h(s.avatar)}" alt="" width="28" height="28">` : ""}<span>${h(s.name)}</span></a>`
@@ -216,7 +226,7 @@ class Ctx {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${h(title)}</title>
-${this.ogTags(title, og)}${this.test ? '<meta name="robots" content="noindex">\n' : ""}<link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48"><link rel="icon" type="image/png" sizes="64x64" href="${u("/static/img/dow4-64.png")}"><link rel="apple-touch-icon" href="${u("/static/img/dow4-180.png")}">
+${this.ogTags(title, og)}${this.test || noindex || code !== 200 ? '<meta name="robots" content="noindex">\n' : `<link rel="canonical" href="${h(this.canonical())}">\n`}<link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48"><link rel="icon" type="image/png" sizes="64x64" href="${u("/static/img/dow4-64.png")}"><link rel="apple-touch-icon" href="${u("/static/img/dow4-180.png")}">
 <script src="${u("/static/js/pre.js?2")}"></script>
 ${this.test ? "" : `<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${ADSENSE}" crossorigin="anonymous"></script>`}
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -234,7 +244,7 @@ ${who}
 ${this.test ? '<div class="testbar">Preview of the new site. Data here is a copy and may be reset.</div>' : ""}<main class="${wide ? "wide" : ""}">
 ${body}
 </main>
-<footer class="foot"><div><span>Replays play back in game with <a href="${h(u("/downloads"))}">Dow4Replays or Dow4Observer</a>, on the patch they were recorded on. <a href="${DISCORD}">Discord: Dawn of War IV Tournament Hub</a></span><span>Fan site. Not affiliated with Games Workshop, King Art or Deep Silver. <a href="${h(u("/privacy"))}">Privacy</a></span></div></footer>
+<footer class="foot"><div><span>Replays play back in game with <a href="${h(u("/downloads"))}">Dow4Replays or Dow4Observer</a>, on the patch they were recorded on. <a href="${DISCORD}">Discord: Dawn of War IV Tournament Hub</a></span><span>Fan site. Not affiliated with Games Workshop, King Art or Deep Silver. <a href="${h(u("/about"))}">About</a> · <a href="${h(u("/privacy"))}">Privacy</a></span></div></footer>
 ${script}<script type="module" src="${u("/static/js/client.js?19")}"></script>
 </body>
 </html>`;
@@ -411,7 +421,7 @@ async function home(C) {
   const body = `${head}<div class="split"><section>${filters}${shown ? `<p class="count">${shown}</p>` : ""}`
     + replayTable(rows, players, cc, nv, where.length ? "No replays match." : "No replays yet. Upload the first one.", reviewed)
     + `${pages}</section>${aside}</div>`;
-  return C.page("DoW4 Central", body, { wide: true });
+  return C.page("Dawn of War 4 replays, build orders and stats | DoW4 Central", body, { wide: true, og: { title: "DoW4 Central: Dawn of War 4 replays, build orders and stats", description: "Dawn of War 4 replays with build orders, army charts, kill trades and a performance read, plus the full ranked ladder, searchable by player name." } });
 }
 
 async function relatedHtml(C, r, players, nv) {
@@ -481,14 +491,14 @@ async function sitemapIndex(C) {
   const m = await ladderSitemapMeta(C);
   const day = new Date().toISOString().slice(0, 10);
   const items = [`<sitemap><loc>${C.site}/sitemap-main.xml</loc><lastmod>${day}</lastmod></sitemap>`];
-  for (let i = 0; i < m.parts; i++) items.push(`<sitemap><loc>${C.site}/sitemap-ladder-${i}.xml</loc>${m.day ? `<lastmod>${m.day}</lastmod>` : ""}</sitemap>`);
+  for (let i = 0; i < Math.min(m.parts, 1); i++) items.push(`<sitemap><loc>${C.site}/sitemap-ladder-${i}.xml</loc>${m.day ? `<lastmod>${m.day}</lastmod>` : ""}</sitemap>`);
   const xml = '<?xml version="1.0" encoding="UTF-8"?>\n<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' + items.join("\n") + "\n</sitemapindex>\n";
   return C.send(200, xml, "application/xml; charset=utf-8", { "Cache-Control": "public, max-age=3600" });
 }
 
 async function sitemapLadder(C, i) {
   const m = await ladderSitemapMeta(C);
-  if (i >= m.parts) return C.notFound("No such sitemap");
+  if (i >= Math.min(m.parts, 1)) return C.notFound("No such sitemap");
   let t = "";
   try {
     t = (await C.env.FILES.get("ladder:sitemap:" + i, { type: "text", cacheTtl: 3600 })) || "";
@@ -497,7 +507,7 @@ async function sitemapLadder(C, i) {
   }
   const esc = (x) => x.replace(/&/g, "&amp;").replace(/</g, "&lt;");
   const xml = '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
-    + t.split("\n").filter(Boolean).map((k) => `<url><loc>${esc(C.site + "/p/" + quote(k))}</loc>${m.day ? `<lastmod>${m.day}</lastmod>` : ""}<changefreq>daily</changefreq></url>`).join("\n")
+    + t.split("\n").filter(Boolean).slice(0, LADDER_SITEMAP_MAX).map((k) => `<url><loc>${esc(C.site + "/p/" + quote(k))}</loc>${m.day ? `<lastmod>${m.day}</lastmod>` : ""}<changefreq>daily</changefreq></url>`).join("\n")
     + "\n</urlset>\n";
   return C.send(200, xml, "application/xml; charset=utf-8", { "Cache-Control": "public, max-age=3600" });
 }
@@ -538,6 +548,8 @@ function ladderRow(line) {
   return { name_key: key || null, rank: Number(rank), user_id: uid, name, rating: Number(rating), won: Number(won), lost: Number(lost), pct: Number(pct), drank: drank || "", drating: drating || "", avatar: avatar || "" };
 }
 
+const LADDER_INDEX_TOP = 500;
+const LADDER_SITEMAP_MAX = 1500;
 const LADDER_SHARDS = 16;
 
 function ladderShardOf(key) {
@@ -731,7 +743,7 @@ async function ladderPage(C) {
   const og = { title: "Dawn of War IV ladder", description: "Search the Dawn of War IV ladder by player name: rank, rating and record for the overall and every faction ladder." };
   if (!boards.length) {
     const body = '<section class="band a-ladder"><h1>The ladder</h1><p class="lede">The ladder will appear here soon, searchable by player name, which the game itself cannot do.</p></section>';
-    return C.page("Dawn of War IV ladder", body, { wide: true, og });
+    return C.page("Dawn of War 4 ladder", body, { wide: true, og });
   }
   const cur = boards.find((b) => b.board === C.q("b")) || boards[0];
   let page = parseInt(C.q("page", "1"), 10);
@@ -804,7 +816,7 @@ async function ladderPage(C) {
     + `<div class="lbody f-${q ? "all" : ladderFac(cur.board)}">${podium}${summaryPanel(sum, cur.board)}<h2 class="ltitle">${title}</h2>`
     + (rows.length ? `<div class="lscroll"><table class="ladder"><thead><tr><th class="lrank">Rank</th><th class="lmv">24h</th>${q ? "<th>Ladder</th>" : ""}<th>Player</th><th class="num">Rating</th><th class="num">Record</th><th>Win rate</th><th class="num"></th></tr></thead><tbody>${tr}</tbody></table></div>` : '<p class="mute">No commander by that name is on any ladder.</p>')
     + pages + "</div>";
-  return C.page(q ? `${q} on the Dawn of War IV ladder` : `${boardLabel(cur)} ladder: Dawn of War IV`, body, { wide: true, og });
+  return C.page(q ? `${q} on the Dawn of War 4 ladder` : `Dawn of War 4 ${boardLabel(cur)} ladder: ranks, ratings and player search`, body, { wide: true, og });
 }
 
 async function ladderSummary(C) {
@@ -1706,7 +1718,7 @@ async function player(C, key) {
     const name = entries[0].name;
     const body = `<div class="phead">${ladderAvatar(entries)}<div><h1>${h(name)}</h1><p class="lede">No replays of ${h(name)} on the site yet.</p></div></div>${block}`
       + `<section class="lblock"><p class="mute">Played ${h(name)}? <a href="${h(u("/upload"))}">Upload the replay</a>, or install Dow4Replays to upload your games automatically, and this profile fills in with win rates, openings and matches.</p></section>`;
-    return C.page(`${name}: Dawn of War IV ladder profile`, body, { wide: true, og: { title: `${name} on the Dawn of War IV ladder`, description: `${name}'s Dawn of War IV ladder ranks and rating history.${ladLine}` } });
+    return C.page(`${name}: Dawn of War 4 ladder profile`, body, { wide: true, noindex: !(best && best.rank <= LADDER_INDEX_TOP), og: { title: `${name} on the Dawn of War IV ladder`, description: `${name}'s Dawn of War IV ladder ranks and rating history.${ladLine}` } });
   }
   const sum = await C.db.prepare("select count(*) as n, group_concat(distinct faction) as f from replay_players where name_key=?").bind(key).first();
   const s = await C.session();
@@ -1809,6 +1821,24 @@ async function claim(C, key, s, action, next = "") {
   return C.redirect(/^\/u\/\d{17}$/.test(next) ? u(next) : u("/p/" + quote(key)));
 }
 
+function aboutPage(C) {
+  const body = `<div class="head"><h1>About DoW4 Central</h1><p class="lede">A fan-run site for Dawn of War 4 players: shared replays taken apart, community tournaments, and the full ranked ladder, searchable by name.</p></div>
+<section class="guide">
+<h2>What is here</h2>
+<ul><li><b>Replays.</b> Every uploaded match gets build orders, an army value chart, kill trades and a performance read. Results stay hidden until you click them, so you can watch without spoilers.</li>
+<li><b>Ladder.</b> Every ranked player on the overall and faction ladders, refreshed several times a day, with rating history and rank changes.</li>
+<li><b>Stats.</b> Faction win rates, matchups, openings and unit picks, computed from the shared games on each patch.</li>
+<li><b>Tournaments.</b> Replays from community events, grouped by event and round.</li>
+<li><b>Mods.</b> Dow4Replays saves and uploads your matches and plays shared replays back in game. The Mod Manager installs and updates the mods.</li></ul>
+<h2>Who runs it</h2>
+<p>DoW4 Central is made by Dawn of War players in their free time. Coaching and match reviews on the site are by Bikerush. The site is paid for by ads and stays free to use.</p>
+<h2>Contact</h2>
+<p>For questions, bug reports, removal requests or tournament listings, message us on the <a href="${DISCORD}">Dawn of War IV Tournament Hub Discord</a>.</p>
+<p class="mute">Fan site. Not affiliated with Games Workshop, King Art Games or Deep Silver. Dawn of War and Warhammer 40,000 are trademarks of their owners.</p>
+</section>`;
+  return C.page("About DoW4 Central", body, { og: { title: "About DoW4 Central", description: "A fan-run Dawn of War 4 site: shared replays with build orders and kill trades, the full ranked ladder, stats and community tournaments." } });
+}
+
 function privacyPage(C) {
   const body = `<div class="head"><h1>Privacy</h1><p class="lede">DoW4 Central is a fan-run site for sharing Dawn of War IV replays. This page explains what we store and what third parties do on the site.</p></div>
 <section class="guide">
@@ -1830,7 +1860,7 @@ function privacyPage(C) {
 async function statsPage(C) {
   const n = await C.db.prepare("select count(*) as n from replays where duration>=60").first();
   const body = `<div id="statsroot" class="loading" data-patch="${h(C.q("patch"))}" data-mode="${h(C.q("mode"))}"><div class="stats"><div class="head band a-stats">${bandArt()}<h1>Stats</h1><p class="lede">Reading games…</p></div></div></div>`;
-  return C.page("Stats", body, { wide: true, og: { title: "DoW4 Central: stats", description: `Faction win rates, matchups, openings and units from ${n.n} shared Dawn of War IV games.` } });
+  return C.page("Dawn of War 4 faction win rates, matchups and openings | DoW4 Central", body, { wide: true, og: { title: "Dawn of War 4 faction win rates and matchups", description: `Faction win rates, matchups, openings and units from ${n.n} shared Dawn of War IV games.` } });
 }
 
 async function comment(C, rid, s, f) {
@@ -2180,6 +2210,7 @@ async function handleGet(C) {
   if (p === "/stats") return statsPage(C);
   if (p === "/corner") return corner(C);
   if (p === "/privacy") return privacyPage(C);
+  if (p === "/about") return aboutPage(C);
   if (p === "/admin" || p.startsWith("/admin/")) return admin(C, p.slice(6));
   if (p === "/sitemap.xml") return sitemapIndex(C);
   if (p === "/sitemap-main.xml") return sitemap(C);
@@ -2303,6 +2334,9 @@ export default {
   async fetch(req, env) {
     const C = new Ctx(req, env);
     try {
+      if (C.url.protocol === "http:" && C.url.hostname !== "localhost" && C.url.hostname !== "127.0.0.1") {
+        return Response.redirect("https://" + C.url.hostname.replace(/^www\./, "") + C.url.pathname + C.url.search, 301);
+      }
       if (C.url.hostname.startsWith("www.")) {
         return Response.redirect(C.url.protocol + "//" + C.url.hostname.slice(4) + C.url.pathname + C.url.search, 301);
       }
