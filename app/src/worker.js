@@ -20,7 +20,8 @@ const SESSION_SECONDS = 60 * 86400;
 const PER_PAGE = 40;
 const MAX_BYTES = 20 * 1024 * 1024;
 const UNITS_PUBLIC = false;
-const LADDER_PUBLIC = false;
+const LADDER_PUBLIC = true;
+const LADDER_FACTION = { 1: "spm", 2: "ork", 3: "nec", 4: "adm" };
 const SITEMAP_EXTRA = () => [...(LADDER_PUBLIC ? ["/ladder"] : []), "/patches", ...patchNotes.map((x) => "/patches/" + x.build), ...(UNITS_PUBLIC ? ["/units", ...unitPages.units.map((x) => `/units/${x.faction}/${x.slug}`)] : [])];
 const UCOST = ["req", "power", "dominion", "waaagh"];
 const TYPE_NAME = { Type_Infantry: "Infantry", Type_HeavyInfantry: "Heavy infantry", Type_Vehicle: "Vehicle", Type_Walker: "Walker", Type_Bike: "Bike", Type_Cavalry: "Cavalry", Type_Hero: "Hero", Type_Monster: "Monster" };
@@ -477,9 +478,9 @@ const LADDER_PER_PAGE = 100;
 function boardLabel(b) {
   const m = /(\d)v(\d)/i.exec(b.board);
   if (m) return `${m[1]}v${m[2]}`;
-  if (b.board === "all") return "Overall";
+  if (b.board === "all" || b.board === "unranked") return "Overall";
   const f = /^faction-(.+)$/.exec(b.board);
-  if (f) return FACTIONS[f[1]] || `Faction ${f[1]}`;
+  if (f) return FACTIONS[LADDER_FACTION[f[1]]] || `Faction ${f[1]}`;
   return b.board;
 }
 
@@ -524,7 +525,7 @@ async function apiModLadder(C) {
 
 async function ladderPage(C) {
   const db = C.db;
-  const boards = (await db.prepare("select * from ladder_boards order by kind, board").all()).results;
+  const boards = (await db.prepare("select * from ladder_boards order by board like 'faction-%', board").all()).results;
   const q = C.q("q").trim().slice(0, 40);
   if (!boards.length) {
     const body = '<div class="head"><h1>Ladder</h1><p class="lede">The ranked ladder will appear here soon, searchable by player name, which the game itself cannot do.</p></div>';
