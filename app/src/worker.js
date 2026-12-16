@@ -484,6 +484,20 @@ function boardLabel(b) {
   return b.board;
 }
 
+async function ladderBoards(C) {
+  return (await C.env.FILES.get("ladder:boards", { type: "json", cacheTtl: 60 })) || [];
+}
+
+async function ladderRows(C, board) {
+  const t = await C.env.FILES.get("ladder:" + board, { type: "text", cacheTtl: 300 });
+  return t || "";
+}
+
+function ladderRow(line) {
+  const [key, rank, uid, name, rating, won, lost, pct] = line.split("\t");
+  return { name_key: key || null, rank: Number(rank), user_id: uid, name, rating: Number(rating), won: Number(won), lost: Number(lost), pct: Number(pct) };
+}
+
 async function apiModLadder(C) {
   const s = await modAuth(C);
   if (!s) return C.send(401, { error: "not linked" });
@@ -498,34 +512,29 @@ async function apiModLadder(C) {
     return C.send(400, { error: "bad json" });
   }
   const board = clean(d.board, 60), season = clean(d.season, 60);
-  if (!board || !Array.isArray(d.rows) || d.rows.length > 200000) return C.send(400, { error: "bad ladder" });
-  const db = C.db;
-  const prev = await db.prepare("select updated from ladder_boards where board=?").bind(board).first();
+  if (!board || !/^[A-Za-z0-9_-]+$/.test(board) || !Array.isArray(d.rows) || d.rows.length > 200000) return C.send(400, { error: "bad ladder" });
+  const boards = await ladderBoards(C);
+  const prev = boards.find((b) => b.board === board);
   if (prev && now() - prev.updated < 3 * 3600 && C.q("force") !== "1") return C.send(200, { ok: true, skipped: "updated less than 3 hours ago" });
-  const rows = [];
+  const lines = [];
   for (const r of d.rows) {
     if (!Array.isArray(r) || r.length < 8) continue;
-    const [rank, uid, name, steam, rating, won, lost, pct] = r;
+    const [rank, uid, name, , rating, won, lost, pct] = r;
     if (!Number.isInteger(rank) || typeof uid !== "string" || !/^[0-9a-f]{8,40}$/.test(uid)) continue;
-    const nm = clean(String(name || ""), 40);
-    rows.push([board, uid, season, rank, nm, nm ? nameKey(nm) : null, /^7656119\d{10}$/.test(String(steam)) ? String(steam) : null,
-      Number(rating) || 0, Number(won) | 0, Number(lost) | 0, Number(pct) | 0]);
+    const nm = clean(String(name || ""), 40).replace(/[\t\n\r]/g, " ");
+    lines.push([rank, `${nm ? nameKey(nm) : ""}\t${rank}\t${uid}\t${nm}\t${Math.round(Number(rating) || 0)}\t${Number(won) | 0}\t${Number(lost) | 0}\t${Number(pct) | 0}`]);
   }
-  const stmts = [db.prepare("delete from ladder where board=?").bind(board)];
-  const per = 9;
-  for (let i = 0; i < rows.length; i += per) {
-    const chunk = rows.slice(i, i + per);
-    stmts.push(db.prepare("insert or replace into ladder(board,user_id,season,rank,name,name_key,steam_id,rating,won,lost,pct) values " + chunk.map(() => "(?,?,?,?,?,?,?,?,?,?,?)").join(","))
-      .bind(...chunk.flat()));
-  }
-  stmts.push(db.prepare("insert or replace into ladder_boards(board,season,kind,players,updated) values(?,?,?,?,?)").bind(board, season, Number(d.kind) | 0, rows.length, now()));
-  await db.batch(stmts);
-  return C.send(200, { ok: true, board, players: rows.length });
+  lines.sort((x, y) => x[0] - y[0]);
+  await C.env.FILES.put("ladder:" + board, lines.map((x) => x[1]).join("\n"));
+  const next = boards.filter((b) => b.board !== board);
+  next.push({ board, season, players: lines.length, updated: now() });
+  await C.env.FILES.put("ladder:boards", JSON.stringify(next));
+  return C.send(200, { ok: true, board, players: lines.length });
 }
 
 async function ladderPage(C) {
   const db = C.db;
-  const boards = (await db.prepare("select * from ladder_boards order by board like 'faction-%', board").all()).results;
+  const boards = (await ladderBoards(C)).sort((x, y) => (x.board.startsWith("faction-") - y.board.startsWith("faction-")) || x.board.localeCompare(y.board));
   const q = C.q("q").trim().slice(0, 40);
   if (!boards.length) {
     const body = '<div class="head"><h1>Ladder</h1><p class="lede">The ranked ladder will appear here soon, searchable by player name, which the game itself cannot do.</p></div>';
@@ -537,11 +546,37 @@ async function ladderPage(C) {
   const tabs = boards.map((b) => `<a href="${h(u("/ladder?b=" + encodeURIComponent(b.board)))}"${b.board === cur.board && !q ? ' aria-current="page"' : ""}>${h(boardLabel(b))}</a>`).join("");
   let rows, title, pages = "";
   if (q) {
-    const like = "%" + nameKey(q).replace(/[%_]/g, "") + "%";
-    rows = (await db.prepare("select * from ladder where name_key like ? order by rank limit 200").bind(like).all()).results;
+    const needle = nameKey(q);
+    rows = [];
+    if (needle) {
+      const texts = await Promise.all(boards.map((b) => ladderRows(C, b.board)));
+      texts.forEach((t, bi) => {
+        let i = 0;
+        while (rows.length < 200 && (i = t.indexOf(needle, i)) !== -1) {
+          const st = t.lastIndexOf("\n", i) + 1;
+          let en = t.indexOf("\n", i);
+          if (en === -1) en = t.length;
+          const tab = t.indexOf("\t", st);
+          if (i < tab) rows.push({ ...ladderRow(t.slice(st, en)), board: boards[bi].board });
+          i = en;
+        }
+      });
+      rows.sort((x, y) => x.rank - y.rank);
+    }
     title = `${rows.length}${rows.length === 200 ? "+" : ""} result${rows.length === 1 ? "" : "s"} for “${h(q)}”`;
   } else {
-    rows = (await db.prepare("select * from ladder where board=? order by rank limit ? offset ?").bind(cur.board, LADDER_PER_PAGE, (page - 1) * LADDER_PER_PAGE).all()).results;
+    const t = await ladderRows(C, cur.board);
+    let st = 0;
+    for (let k = 0; k < (page - 1) * LADDER_PER_PAGE && st !== -1; k++) st = t.indexOf("\n", st) + 1 || -1;
+    rows = [];
+    if (st !== -1 && t) {
+      for (let k = 0; k < LADDER_PER_PAGE && st < t.length; k++) {
+        let en = t.indexOf("\n", st);
+        if (en === -1) en = t.length;
+        rows.push(ladderRow(t.slice(st, en)));
+        st = en + 1;
+      }
+    }
     const n = Math.ceil(cur.players / LADDER_PER_PAGE);
     title = `${boardLabel(cur)}: ${fmtComma(cur.players)} players`;
     if (n > 1) {
@@ -551,8 +586,9 @@ async function ladderPage(C) {
   }
   const keys = [...new Set(rows.map((r) => r.name_key).filter(Boolean))];
   const known = new Set();
-  if (keys.length) {
-    const r = await db.prepare(`select distinct name_key from replay_players where name_key in (${keys.map(() => "?").join(",")})`).bind(...keys).all();
+  for (let i = 0; i < keys.length; i += 90) {
+    const part = keys.slice(i, i + 90);
+    const r = await db.prepare(`select distinct name_key from replay_players where name_key in (${part.map(() => "?").join(",")})`).bind(...part).all();
     for (const x of r.results) known.add(x.name_key);
   }
   const blabel = new Map(boards.map((b) => [b.board, boardLabel(b)]));
@@ -1414,7 +1450,7 @@ async function download(C, rid) {
   const name = `${ymd(r.played)}_${r.map.replace(/[^A-Za-z0-9]/g, "") || "replay"}_${rid}.replay`;
   const res = await C.serveKv("file:" + rid, "application/octet-stream", { "Content-Disposition": `attachment; filename="${name}"` });
   if (!res) return C.notFound("Replay file missing");
-  if (C.req.method === "GET") await C.db.prepare("update replays set downloads=downloads+1 where id=?").bind(rid).run();
+  if (C.req.method === "GET") await C.db.prepare("update replays set downloads=downloads+1 where id=?").bind(rid).run().catch(() => null);
   return res;
 }
 
