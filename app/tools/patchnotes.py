@@ -47,7 +47,7 @@ patches = []
 loaded = [json.load(open(p)) for p in snaps]
 for i, s in enumerate(loaded):
     tag = str(s['build']).split('.')[0]
-    m = {**manual.get(tag, {}), **meta.get(tag, {})}
+    m = {**meta.get(tag, {}), **manual.get(tag, {})}
     changes = diff(loaded[i - 1], s) if i else list(manual.get(tag, {}).get('changes', []))
     patches.append({'build': tag, 'version': m.get('version', ''), 'date': m.get('date', ''), 'note': m.get('note', '') if not i else '', 'changes': changes})
 patches.reverse()
