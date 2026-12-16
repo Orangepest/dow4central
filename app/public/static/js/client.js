@@ -5,6 +5,14 @@ import { h2hHtml } from "./h2h.js";
 import { playerCardHtml } from "./card.js";
 
 const $ = (s) => document.querySelector(s);
+
+for (const el of document.querySelectorAll("ins.adsbygoogle:not([data-adsbygoogle-status])")) {
+  try {
+    (window.adsbygoogle = window.adsbygoogle || []).push({});
+  } catch (e) {
+    console.warn(e);
+  }
+}
 let dataP = null, gamesP = null;
 
 function loadData() {

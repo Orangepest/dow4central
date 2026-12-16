@@ -32,6 +32,7 @@ const MODS = "https://lunarmerlin.net/dow4/";
 const INSTALLER = "https://lunarmerlin.net/dow4/Dow4Mods-Setup-latest.exe";
 const DISCORD = "https://discord.gg/9tcbRabk7x";
 const ADSENSE = "ca-pub-5491953583124992";
+const AD_SLOT_REPLAY = "";
 const BR_DISCORD = "https://discord.gg/dY3e8CM6Kx";
 const VIDEOS = [
   ["iqCRuDrTzo0", "Ranked", "Dawn of War 4: vs the world's #1 ranked player"],
@@ -231,7 +232,7 @@ ${this.ogTags(title, og)}${this.test || noindex || code !== 200 ? '<meta name="r
 ${this.test ? "" : `<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${ADSENSE}" crossorigin="anonymous"></script>`}
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Michroma&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="${u("/static/css/style.css?31")}">
+<link rel="stylesheet" href="${u("/static/css/style.css?32")}">
 </head>
 <body>
 <header class="top"><div class="bar">
@@ -245,7 +246,7 @@ ${this.test ? '<div class="testbar">Preview of the new site. Data here is a copy
 ${body}
 </main>
 <footer class="foot"><div><span>Replays play back in game with <a href="${h(u("/downloads"))}">Dow4Replays or Dow4Observer</a>, on the patch they were recorded on. <a href="${DISCORD}">Discord: Dawn of War IV Tournament Hub</a></span><span>Fan site. Not affiliated with Games Workshop, King Art or Deep Silver. <a href="${h(u("/about"))}">About</a> · <a href="${h(u("/privacy"))}">Privacy</a></span></div></footer>
-${script}<script type="module" src="${u("/static/js/client.js?20")}"></script>
+${script}<script type="module" src="${u("/static/js/client.js?21")}"></script>
 </body>
 </html>`;
     return this.send(code, doc);
@@ -1135,7 +1136,7 @@ async function replay(C, rid) {
     + `<div class="tabbar" role="tablist">${tabDefs.map(([k, l], i) => `<button type="button" role="tab" data-tab="${k}" aria-selected="${i === 0}">${l}</button>`).join("")}</div>`
     + tabDefs.map(([k], i) => `<div class="tabpane loading" role="tabpanel" data-pane="${k}"${i ? " hidden" : ""}><p class="mute">Loading…</p></div>`).join("") + "</section>";
   const more = await relatedHtml(C, r, players, nv);
-  const body = `${head}<div class="matchgrid"><div class="main">${tape}${board}</div><dl class="facts">${factrows}</dl></div>${takeHtml(r, reviewR, askR, s, meta.duration)}${roster}${bo}${live}${more}${commentsHtml(C, r, comments, s, meta.duration)}`;
+  const body = `${head}<div class="matchgrid"><div class="main">${tape}${board}</div><dl class="facts">${factrows}</dl></div>${takeHtml(r, reviewR, askR, s, meta.duration)}${roster}${adUnit(C)}${bo}${live}${adUnit(C)}${more}${commentsHtml(C, r, comments, s, meta.duration)}`;
   const vs = players.map((p) => `${p.name} (${FACTIONS[p.faction] || "?"})`).join(" vs ");
   const desc = `${vs || "Replay"} on ${r.map}, ${mmss(r.duration)}, patch ${verShort(r.version)}. Build orders, army chart${meta.killlog ? ", trades" : ""} and discussion.`;
   const names = players.map((p) => p.name).join(" vs ") || "replay";
@@ -2142,6 +2143,11 @@ async function storeReplay(C, s, source) {
   ]);
   await linkSlot(db, rid, meSlot, s.steam_id);
   return C.send(201, { id: rid, updated: false, url: url(rid), ...out });
+}
+
+function adUnit(C) {
+  if (C.test || !AD_SLOT_REPLAY) return "";
+  return `<aside class="adu" aria-label="Advertisement"><span>Advertisement</span><ins class="adsbygoogle" style="display:block" data-ad-client="${ADSENSE}" data-ad-slot="${AD_SLOT_REPLAY}" data-ad-format="horizontal" data-full-width-responsive="true"></ins></aside>`;
 }
 
 function bandArt() {

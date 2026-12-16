@@ -924,3 +924,6 @@ table.ladder{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nu
 :is(.ledger,.side .who,.phead,.pgrid) .sw.ork{background-image:url(/static/img/fac/ork.webp)}
 :is(.ledger,.side .who,.phead,.pgrid) .sw.nec{background-image:url(/static/img/fac/nec.webp)}
 :is(.ledger,.side .who,.phead,.pgrid) .sw.adm{background-image:url(/static/img/fac/adm.webp)}
+.adu{margin:30px 0;padding:10px 0 12px;border-top:1px solid var(--rule2);border-bottom:1px solid var(--rule2);min-height:120px}
+.adu>span{display:block;font:500 11px 'IBM Plex Mono',ui-monospace,monospace;letter-spacing:.08em;text-transform:uppercase;color:var(--mute);margin-bottom:6px}
+.adu ins{min-height:90px}
