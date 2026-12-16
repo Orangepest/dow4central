@@ -243,7 +243,7 @@ ${script}<script type="module" src="${u("/static/js/client.js?17")}"></script>
       ["og:url", this.site + this.path], ["og:description", og.description || "Dawn of War IV replays with build orders, army charts, trades and stats."]];
     let out = tags.map(([k, v]) => `<meta property="${k}" content="${h(v)}">\n`).join("");
     out += `<meta name="description" content="${h(tags[tags.length - 1][1])}">\n<meta name="theme-color" content="#101113">\n`;
-    out += `<meta property="og:image" content="${h(this.site + "/static/img/og.png")}">\n<meta property="og:image:width" content="1200">\n<meta property="og:image:height" content="630">\n<meta name="twitter:card" content="summary_large_image">\n`;
+    out += `<meta property="og:image" content="${h(this.site + (og.image || "/static/img/og.png"))}">\n<meta property="og:image:width" content="1200">\n<meta property="og:image:height" content="630">\n<meta name="twitter:card" content="summary_large_image">\n`;
     return out;
   }
 
@@ -735,7 +735,12 @@ async function replay(C, rid) {
   const vs = players.map((p) => `${p.name} (${FACTIONS[p.faction] || "?"})`).join(" vs ");
   const desc = `${vs || "Replay"} on ${r.map}, ${mmss(r.duration)}, patch ${verShort(r.version)}. Build orders, army chart${meta.killlog ? ", trades" : ""} and discussion.`;
   const names = players.map((p) => p.name).join(" vs ") || "replay";
-  return C.page(`${r.map}, ${names}`, body, { wide: true, og: { title: `${r.map}: ${names}`, description: desc } });
+  const known = (f) => ["spm", "ork", "nec", "adm"].includes(f);
+  const perTeam = Math.max(0, ...Object.values(players.reduce((a, p) => ((a[p.team] = (a[p.team] || 0) + 1), a), {})));
+  const image = players.length === 2 && players.every((p) => known(p.faction))
+    ? `/static/img/og/${players[0].faction}-${players[1].faction}.jpg`
+    : perTeam >= 2 && perTeam <= 4 ? `/static/img/og/team-${perTeam}.jpg` : null;
+  return C.page(`${r.map}, ${names}`, body, { wide: true, og: { title: `${r.map}: ${names}`, description: desc, image } });
 }
 
 async function corner(C) {
