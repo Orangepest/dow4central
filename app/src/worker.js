@@ -1227,8 +1227,8 @@ function profileEdit(s) {
     + `<form method="post" action="${h(u("/me/profile"))}"><input type="hidden" name="csrf" value="${h(s.csrf)}">`
     + `<label class="full">Bio<textarea name="bio" rows="4" maxlength="500" placeholder="Who you are, what you play, when you stream.">${h(s.bio || "")}</textarea></label>`
     + `<label>Main faction<select name="main_faction"><option value="">None</option>${opt}</select></label>`
-    + `<label>Twitch username<input name="twitch" maxlength="25" value="${h(s.twitch || "")}" placeholder="bikerush"></label>`
-    + `<label>YouTube handle<input name="youtube" maxlength="40" value="${h(s.youtube || "")}" placeholder="BikeRush"></label>`
+    + `<label>Twitch username<input name="twitch" maxlength="25" value="${h(s.twitch || "")}" placeholder="your Twitch name"></label>`
+    + `<label>YouTube handle<input name="youtube" maxlength="40" value="${h(s.youtube || "")}" placeholder="@yourchannel"></label>`
     + `<label>Discord username<input name="discord" maxlength="32" value="${h(s.discord || "")}" placeholder="name"></label>`
     + `<div class="full"><button type="submit">Save profile</button></div></form></section>`;
 }
