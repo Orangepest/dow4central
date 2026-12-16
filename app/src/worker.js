@@ -19,7 +19,8 @@ const STATE_COOKIE = "dr_st";
 const SESSION_SECONDS = 60 * 86400;
 const PER_PAGE = 40;
 const MAX_BYTES = 20 * 1024 * 1024;
-const SITEMAP_EXTRA = () => ["/patches", ...patchNotes.map((x) => "/patches/" + x.build), "/units", ...unitPages.units.map((x) => `/units/${x.faction}/${x.slug}`)];
+const UNITS_PUBLIC = false;
+const SITEMAP_EXTRA = () => ["/patches", ...patchNotes.map((x) => "/patches/" + x.build), ...(UNITS_PUBLIC ? ["/units", ...unitPages.units.map((x) => `/units/${x.faction}/${x.slug}`)] : [])];
 const UCOST = ["req", "power", "dominion", "waaagh"];
 const TYPE_NAME = { Type_Infantry: "Infantry", Type_HeavyInfantry: "Heavy infantry", Type_Vehicle: "Vehicle", Type_Walker: "Walker", Type_Bike: "Bike", Type_Cavalry: "Cavalry", Type_Hero: "Hero", Type_Monster: "Monster" };
 const PHASE_NAME = { Phase_Early: "Early game", Phase_Mid: "Mid game", Phase_Late: "Late game" };
@@ -201,7 +202,7 @@ class Ctx {
         || (href === "/upload" && path === "/guide") || (href === "/downloads" && path === "/mods") || (href === "/tournaments" && path.startsWith("/t/"));
       return `<a href="${h(u(href))}"${cls ? ` class="${cls}"` : ""}${here ? ' aria-current="page"' : ""}>${label}</a>`;
     };
-    const links = [nav("/", "Replays"), nav("/tournaments", "Tournaments"), nav("/stats", "Stats"), nav("/units", "Units"), nav("/upload", "Upload"), nav("/downloads", "Downloads")]
+    const links = [nav("/", "Replays"), nav("/tournaments", "Tournaments"), nav("/stats", "Stats"), ...(UNITS_PUBLIC ? [nav("/units", "Units")] : []), nav("/upload", "Upload"), nav("/downloads", "Downloads")]
       .concat(s ? [nav("/u/" + s.steam_id, "Profile")] : [])
       .concat(s && s.admin ? [nav("/admin", "Admin")] : [])
       .concat([nav("/corner", `<img src="${h(u("/static/img/logo.jpg"))}" alt="" width="22" height="22">Bikerush's corner`, "cornerlink")]).join("");
@@ -481,7 +482,7 @@ function patchBody(x) {
     if (!rows.length) return "";
     const tr = rows.map((c) => {
       const pg = unitPages.units.find((y) => y.id === c.id);
-      const name = pg ? `<a class="ulink" href="${h(u(`/units/${f}/${pg.slug}`))}">${icon(c.id)}${h(c.name)}</a>` : `${icon(c.id)}${h(c.name)}`;
+      const name = pg && UNITS_PUBLIC ? `<a class="ulink" href="${h(u(`/units/${f}/${pg.slug}`))}">${icon(c.id)}${h(c.name)}</a>` : `${icon(c.id)}${h(c.name)}`;
       return `<tr><td>${name}</td><td>${h(c.field)}</td><td class="mute">${h(c.old)}</td><td>${c.old && c.new ? "→ " : ""}<b>${h(c.new)}</b></td></tr>`;
     }).join("");
     return `<section class="ufac"><h2>${fac(f)}${h(FACTIONS[f])}</h2><table class="utable"><thead><tr><th>Unit</th><th>What</th><th>Before</th><th>After</th></tr></thead><tbody>${tr}</tbody></table></section>`;
@@ -1790,10 +1791,10 @@ async function handleGet(C) {
   if (p === "/privacy") return privacyPage(C);
   if (p === "/admin" || p.startsWith("/admin/")) return admin(C, p.slice(6));
   if (p === "/sitemap.xml") return sitemap(C);
-  if (p === "/units") return unitsIndex(C);
+  if (p === "/units" && UNITS_PUBLIC) return unitsIndex(C);
   if (p === "/patches") return patchesIndex(C);
   if ((m = /^\/patches\/(\d{3,8})$/.exec(p))) return patchPage(C, m[1]);
-  if ((m = /^\/units\/(spm|ork|nec|adm)\/([a-z0-9-]{1,80})$/.exec(p))) return unitPage(C, m[1], m[2]);
+  if (UNITS_PUBLIC && (m = /^\/units\/(spm|ork|nec|adm)\/([a-z0-9-]{1,80})$/.exec(p))) return unitPage(C, m[1], m[2]);
   if (p === "/ads.txt") return C.send(200, `google.com, ${ADSENSE.replace("ca-", "")}, DIRECT, f08c47fec0942fa0\n`, "text/plain; charset=utf-8");
   if (p === "/me") return me(C);
   if (p === "/login") return login(C);
