@@ -186,6 +186,18 @@ function main() {
     shards[shardOf(key)].push([key, p.uid, p.name, p.avatar, p.boards.map((x) => x.join(",")).join("|"), histStr, former].join("\t"));
   }
   shards.forEach((lines, i) => files.push({ key: "ladder:p:" + i, value: lines.join("\n") }));
+  const best = new Map();
+  for (const p of players.values()) {
+    if (!p.name) continue;
+    const key = nameKey(p.name);
+    const r = Math.min(...p.boards.map((x) => x[1]));
+    if (!best.has(key) || r < best.get(key)) best.set(key, r);
+  }
+  const keys = [...best.entries()].sort((a, b) => a[1] - b[1]).map((x) => x[0]);
+  const PART = 10000;
+  const parts = Math.ceil(keys.length / PART);
+  for (let i = 0; i < parts; i++) files.push({ key: "ladder:sitemap:" + i, value: keys.slice(i * PART, (i + 1) * PART).join("\n") });
+  files.push({ key: "ladder:sitemap", value: JSON.stringify({ parts, day: today, players: keys.length }) });
   files.push({ key: "ladder:boards", value: JSON.stringify(boardsMeta) });
 
   const total = files.reduce((a, f) => a + f.value.length, 0);

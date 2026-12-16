@@ -469,6 +469,39 @@ async function sitemap(C) {
   return C.send(200, xml, "application/xml; charset=utf-8", { "Cache-Control": "public, max-age=3600" });
 }
 
+async function ladderSitemapMeta(C) {
+  try {
+    return (await C.env.FILES.get("ladder:sitemap", { type: "json", cacheTtl: 3600 })) || { parts: 0, day: null };
+  } catch {
+    return { parts: 0, day: null };
+  }
+}
+
+async function sitemapIndex(C) {
+  const m = await ladderSitemapMeta(C);
+  const day = new Date().toISOString().slice(0, 10);
+  const items = [`<sitemap><loc>${C.site}/sitemap-main.xml</loc><lastmod>${day}</lastmod></sitemap>`];
+  for (let i = 0; i < m.parts; i++) items.push(`<sitemap><loc>${C.site}/sitemap-ladder-${i}.xml</loc>${m.day ? `<lastmod>${m.day}</lastmod>` : ""}</sitemap>`);
+  const xml = '<?xml version="1.0" encoding="UTF-8"?>\n<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' + items.join("\n") + "\n</sitemapindex>\n";
+  return C.send(200, xml, "application/xml; charset=utf-8", { "Cache-Control": "public, max-age=3600" });
+}
+
+async function sitemapLadder(C, i) {
+  const m = await ladderSitemapMeta(C);
+  if (i >= m.parts) return C.notFound("No such sitemap");
+  let t = "";
+  try {
+    t = (await C.env.FILES.get("ladder:sitemap:" + i, { type: "text", cacheTtl: 3600 })) || "";
+  } catch {
+    return C.text(503, "Try again later.");
+  }
+  const esc = (x) => x.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+  const xml = '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+    + t.split("\n").filter(Boolean).map((k) => `<url><loc>${esc(C.site + "/p/" + quote(k))}</loc>${m.day ? `<lastmod>${m.day}</lastmod>` : ""}<changefreq>daily</changefreq></url>`).join("\n")
+    + "\n</urlset>\n";
+  return C.send(200, xml, "application/xml; charset=utf-8", { "Cache-Control": "public, max-age=3600" });
+}
+
 function unitLink(x) {
   return `<a class="ulink" href="${h(u(`/units/${x.faction}/${unitPages.units.find((y) => y.id === x.id)?.slug || ""}`))}">${icon(x.id)}${h(x.name)}</a>`;
 }
@@ -485,12 +518,19 @@ function boardLabel(b) {
 }
 
 async function ladderBoards(C) {
-  return (await C.env.FILES.get("ladder:boards", { type: "json", cacheTtl: 60 })) || [];
+  try {
+    return (await C.env.FILES.get("ladder:boards", { type: "json", cacheTtl: 60 })) || [];
+  } catch {
+    return [];
+  }
 }
 
 async function ladderRows(C, board) {
-  const t = await C.env.FILES.get("ladder:" + board, { type: "text", cacheTtl: 300 });
-  return t || "";
+  try {
+    return (await C.env.FILES.get("ladder:" + board, { type: "text", cacheTtl: 300 })) || "";
+  } catch {
+    return "";
+  }
 }
 
 function ladderRow(line) {
@@ -529,7 +569,13 @@ async function ladderLookup(C, keys) {
   const res = new Map();
   if (!want.length) return res;
   const shards = [...new Set(want.map(ladderShardOf))];
-  const texts = new Map(await Promise.all(shards.map(async (i) => [i, (await C.env.FILES.get("ladder:p:" + i, { type: "text", cacheTtl: 300 })) || ""])));
+  const texts = new Map(await Promise.all(shards.map(async (i) => {
+    try {
+      return [i, (await C.env.FILES.get("ladder:p:" + i, { type: "text", cacheTtl: 300 })) || ""];
+    } catch {
+      return [i, ""];
+    }
+  })));
   for (const key of want) {
     const t = texts.get(ladderShardOf(key));
     const hits = [];
@@ -762,7 +808,11 @@ async function ladderPage(C) {
 }
 
 async function ladderSummary(C) {
-  return (await C.env.FILES.get("ladder:summary", { type: "json", cacheTtl: 300 })) || null;
+  try {
+    return (await C.env.FILES.get("ladder:summary", { type: "json", cacheTtl: 300 })) || null;
+  } catch {
+    return null;
+  }
 }
 
 function summaryPanel(sum, board) {
@@ -2110,7 +2160,10 @@ async function handleGet(C) {
   if (p === "/corner") return corner(C);
   if (p === "/privacy") return privacyPage(C);
   if (p === "/admin" || p.startsWith("/admin/")) return admin(C, p.slice(6));
-  if (p === "/sitemap.xml") return sitemap(C);
+  if (p === "/sitemap.xml") return sitemapIndex(C);
+  if (p === "/sitemap-main.xml") return sitemap(C);
+  if ((m = /^\/sitemap-ladder-(\d{1,2})\.xml$/.exec(p))) return sitemapLadder(C, Number(m[1]));
+  if (p === "/robots.txt") return C.send(200, `User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /me\n\nSitemap: ${C.site}/sitemap.xml\n`, "text/plain; charset=utf-8", { "Cache-Control": "public, max-age=86400" });
   if (p === "/units" && UNITS_PUBLIC) return unitsIndex(C);
   if (p === "/patches") return patchesIndex(C);
   if (p === "/ladder") return ladderPage(C);
