@@ -362,8 +362,8 @@ export function profileBody(games, cfg, f) {
   const av = cfg.avatar ? `<img class="av" src="${h(cfg.avatar)}" alt="" width="64" height="64">` : "";
   const unknown = mine.length - won - lost;
   const lede = `${mine.length} game${mine.length === 1 ? "" : "s"}, ${won} won, ${lost} lost${unknown ? `, ${unknown} without a recorded result` : ""}.`;
-  const head = (cfg.nohead ? "" : `<div class="phead">${av}<div><h1>${h(cfg.title)}</h1><p class="lede">${h(lede)}</p>${cfg.extra}</div></div>`)
-    + (cfg.card || "") + `<h2 class="dive">Coaching${f ? `, ${h(FACTIONS[f] || f)}` : ""}</h2><nav class="tabs">${tabs.join("")}</nav>`;
+  const head = (cfg.nohead ? "" : `<div class="phead">${av || cfg.icon || ""}<div><h1>${h(cfg.title)}</h1><p class="lede">${h(lede)}</p>${cfg.extra}</div></div>`)
+    + (cfg.after || "") + (cfg.card || "") + `<h2 class="dive">Coaching${f ? `, ${h(FACTIONS[f] || f)}` : ""}</h2><nav class="tabs">${tabs.join("")}</nav>`;
   if (!active.length) {
     return head + '<p class="empty">No full games to analyse yet. A game counts once it lasts 5 minutes and has build events for this player.</p>';
   }

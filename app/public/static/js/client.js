@@ -1,5 +1,5 @@
 import { setData, expandLite, newestVersion, TPS, display, mmss, h } from "./lib.js";
-import { tradesParts, rosterFill, boFill, perfHtml, statsBody, profileBody } from "./views.js";
+import { tradesParts, rosterFill, boFill, perfHtml, statsBody, profileBody } from "./views.js?2";
 import { perfRows } from "./stats.js";
 import { h2hHtml } from "./h2h.js";
 import { playerCardHtml } from "./card.js";
