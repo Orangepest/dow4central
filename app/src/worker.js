@@ -245,7 +245,7 @@ ${this.test ? '<div class="testbar">Preview of the new site. Data here is a copy
 ${body}
 </main>
 <footer class="foot"><div><span>Replays play back in game with <a href="${h(u("/downloads"))}">Dow4Replays or Dow4Observer</a>, on the patch they were recorded on. <a href="${DISCORD}">Discord: Dawn of War IV Tournament Hub</a></span><span>Fan site. Not affiliated with Games Workshop, King Art or Deep Silver. <a href="${h(u("/about"))}">About</a> · <a href="${h(u("/privacy"))}">Privacy</a></span></div></footer>
-${script}<script type="module" src="${u("/static/js/client.js?19")}"></script>
+${script}<script type="module" src="${u("/static/js/client.js?20")}"></script>
 </body>
 </html>`;
     return this.send(code, doc);
@@ -1858,9 +1858,22 @@ function privacyPage(C) {
 }
 
 async function statsPage(C) {
-  const n = await C.db.prepare("select count(*) as n from replays where duration>=60").first();
-  const body = `<div id="statsroot" class="loading" data-patch="${h(C.q("patch"))}" data-mode="${h(C.q("mode"))}"><div class="stats"><div class="head band a-stats">${bandArt()}<h1>Stats</h1><p class="lede">Reading games…</p></div></div></div>`;
-  return C.page("Dawn of War 4 faction win rates, matchups and openings | DoW4 Central", body, { wide: true, og: { title: "Dawn of War 4 faction win rates and matchups", description: `Faction win rates, matchups, openings and units from ${n.n} shared Dawn of War IV games.` } });
+  const patch = C.q("patch").slice(0, 80), mode = ["", "1v1", "team"].includes(C.q("mode")) ? C.q("mode") : "";
+  let pre = null, meta = null;
+  try {
+    [pre, meta] = await Promise.all([
+      C.env.FILES.get(`stats:v:${patch}|${mode}`, { type: "text", cacheTtl: 300 }),
+      C.env.FILES.get("stats:meta", { type: "json", cacheTtl: 300 }),
+    ]);
+  } catch {
+    pre = null;
+  }
+  const n = meta ? meta.games : (await C.db.prepare("select count(*) as n from replays where duration>=60").first()).n;
+  const body = pre
+    ? `<div id="statsroot" data-ready="1" data-patch="${h(patch)}" data-mode="${h(mode)}">${pre}</div>`
+    : `<div id="statsroot" class="loading" data-patch="${h(patch)}" data-mode="${h(mode)}"><div class="stats"><div class="head band a-stats">${bandArt()}<h1>Dawn of War 4 stats</h1><p class="lede">Reading games…</p></div></div></div>`;
+  const which = patch ? ` on patch ${verShort(patch)}` : "";
+  return C.page(`Dawn of War 4 faction win rates, matchups and openings${which} | DoW4 Central`, body, { wide: true, og: { title: `Dawn of War 4 faction win rates and matchups${which}`, description: `Faction win rates, matchups, openings and unit picks from ${n} shared Dawn of War 4 games${which}, updated hourly.` } });
 }
 
 async function comment(C, rid, s, f) {

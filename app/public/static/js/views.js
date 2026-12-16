@@ -263,7 +263,7 @@ export function statsBody(games, patch, mode, newest) {
   const facs = Object.keys(FACTIONS);
   const filters = `<form class="filters" method="get" action="${h(u("/stats"))}"><label>Patch${sel("patch", patch, St.versions.map((v) => [v, verShort(v) + (v === newest ? " newest" : "")]), "All patches")}</label>`
     + `<label>Mode${sel("mode", mode, [["1v1", "1v1"], ["team", "Team games"]], "All games")}</label><button type="submit">Filter</button></form>`;
-  const head = `<div class="head band a-stats"><span class="artbox"><img class="art" src="/static/img/ladder-hero.webp" alt="" width="1100" height="541"></span><h1>Stats</h1><p class="lede">From ${St.games} game${St.games === 1 ? "" : "s"}, ${St.known} with a recorded result${
+  const head = `<div class="head band a-stats"><span class="artbox"><img class="art" src="/static/img/ladder-hero.webp" alt="" width="1100" height="541"></span><h1>Dawn of War 4 stats</h1><p class="lede">From ${St.games} game${St.games === 1 ? "" : "s"}, ${St.known} with a recorded result${
     St.avg_len ? ", median length " + mmss(St.avg_len) : ""}. Win rates need ${S.MIN_SAMPLE} or more results `
     + `before they show as a percentage; below that you see wins–losses.</p><a class="btn" href="${h(u("/upload"))}">Upload replays</a></div>`;
   if (!St.games) return `<div class="stats">${head}${filters}<p class="empty">No games match.</p></div>`;
