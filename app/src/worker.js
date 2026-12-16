@@ -3,6 +3,7 @@ import names from "../public/static/data/names.json";
 import units from "../public/static/data/units.json";
 import icons from "../public/static/data/icons.json";
 import unitPages from "./unitpages.json";
+import patchNotes from "./patchnotes.json";
 import {
   FACTIONS, TPS, pyRound, clean, h, u, quote, mmss, ago, iso, ymd, dayMonYearTime, verShort, cmpVersion, newestVersion, jsonScript,
   nameKey, display, commanderName, fac, replayTable, renderComment, preview, TIME_RE, setData, expandLite, now, dayMonYear,
@@ -18,7 +19,7 @@ const STATE_COOKIE = "dr_st";
 const SESSION_SECONDS = 60 * 86400;
 const PER_PAGE = 40;
 const MAX_BYTES = 20 * 1024 * 1024;
-const SITEMAP_EXTRA = () => ["/units", ...unitPages.units.map((x) => `/units/${x.faction}/${x.slug}`)];
+const SITEMAP_EXTRA = () => ["/patches", ...patchNotes.map((x) => "/patches/" + x.build), "/units", ...unitPages.units.map((x) => `/units/${x.faction}/${x.slug}`)];
 const UCOST = ["req", "power", "dominion", "waaagh"];
 const TYPE_NAME = { Type_Infantry: "Infantry", Type_HeavyInfantry: "Heavy infantry", Type_Vehicle: "Vehicle", Type_Walker: "Walker", Type_Bike: "Bike", Type_Cavalry: "Cavalry", Type_Hero: "Hero", Type_Monster: "Monster" };
 const PHASE_NAME = { Phase_Early: "Early game", Phase_Mid: "Mid game", Phase_Late: "Late game" };
@@ -217,7 +218,7 @@ ${this.ogTags(title, og)}${this.test ? '<meta name="robots" content="noindex">\n
 ${this.test ? "" : `<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${ADSENSE}" crossorigin="anonymous"></script>`}
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Michroma&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="${u("/static/css/style.css?22")}">
+<link rel="stylesheet" href="${u("/static/css/style.css?23")}">
 </head>
 <body>
 <header class="top"><div class="bar">
@@ -469,6 +470,38 @@ function unitLink(x) {
   return `<a class="ulink" href="${h(u(`/units/${x.faction}/${unitPages.units.find((y) => y.id === x.id)?.slug || ""}`))}">${icon(x.id)}${h(x.name)}</a>`;
 }
 
+function patchTitle(x) {
+  return `Patch ${x.version ? x.version + " " : ""}(build ${x.build})`;
+}
+
+function patchBody(x) {
+  if (!x.changes.length) return '<p class="mute">No unit stat changes in this patch.</p>';
+  return Object.keys(FACTIONS).map((f) => {
+    const rows = x.changes.filter((c) => c.faction === f);
+    if (!rows.length) return "";
+    const tr = rows.map((c) => {
+      const pg = unitPages.units.find((y) => y.id === c.id);
+      const name = pg ? `<a class="ulink" href="${h(u(`/units/${f}/${pg.slug}`))}">${icon(c.id)}${h(c.name)}</a>` : `${icon(c.id)}${h(c.name)}`;
+      return `<tr><td>${name}</td><td>${h(c.field)}</td><td class="mute">${h(c.old)}</td><td>${c.old && c.new ? "→ " : ""}<b>${h(c.new)}</b></td></tr>`;
+    }).join("");
+    return `<section class="ufac"><h2>${fac(f)}${h(FACTIONS[f])}</h2><table class="utable"><thead><tr><th>Unit</th><th>What</th><th>Before</th><th>After</th></tr></thead><tbody>${tr}</tbody></table></section>`;
+  }).join("");
+}
+
+function patchesIndex(C) {
+  const list = patchNotes.map((x) => `<li><a href="${h(u("/patches/" + x.build))}">${h(patchTitle(x))}</a>${x.date ? ` <span class="mute">${h(x.date)}</span>` : ""} <span class="mute">· ${x.changes.length} change${x.changes.length === 1 ? "" : "s"}</span></li>`).join("");
+  const body = `<div class="head"><h1>Patch changes</h1><p class="lede">Unit changes in each Dawn of War IV patch, in numbers: costs, health, armour and weapons, read from the game files before and after the update. The newest patch is first.</p></div><ul class="plist">${list}</ul>`;
+  return C.page("Dawn of War IV patch changes in numbers", body, { og: { title: "Dawn of War IV patch changes", description: "Every unit change in each Dawn of War IV patch: costs, health, armour and weapon damage before and after." } });
+}
+
+function patchPage(C, build) {
+  const x = patchNotes.find((y) => y.build === build);
+  if (!x) return C.notFound("Patch not found");
+  const body = `<p class="crumbs"><a href="${h(u("/patches"))}">Patches</a></p><div class="head"><h1>${h(patchTitle(x))}</h1><p class="lede">${x.date ? `Released ${h(x.date)}. ` : ""}${x.changes.length} unit change${x.changes.length === 1 ? "" : "s"}. ${h(x.note || "Read from the game files before and after the update.")}</p></div>${patchBody(x)}`;
+  const facs = [...new Set(x.changes.map((c) => FACTIONS[c.faction]))].join(", ");
+  return C.page(`${patchTitle(x)}: unit changes`, body, { wide: true, og: { title: `Dawn of War IV ${patchTitle(x)}: what changed`, description: `${x.changes.length} unit changes${facs ? ` for ${facs}` : ""}, with the numbers before and after.` } });
+}
+
 function unitsIndex(C) {
   const cols = Object.keys(FACTIONS).map((f) => {
     const list = unitPages.units.filter((x) => x.faction === f);
@@ -477,7 +510,7 @@ function unitsIndex(C) {
       + `<td>${Object.keys(x.cost).length ? costHtml(x.cost, UCOST) : '<span class="mute">not built</span>'}</td><td class="num">${fmtComma(x.hp)}</td><td class="num">${x.armor}</td></tr>`).join("");
     return `<section class="ufac"><h2>${fac(f)}${h(FACTIONS[f])}</h2><table class="utable"><thead><tr><th>Unit</th><th>Role</th><th>Cost</th><th class="num">HP</th><th class="num">Armour</th></tr></thead><tbody>${rows}</tbody></table></section>`;
   }).join("");
-  const body = `<div class="head"><h1>Units</h1><p class="lede">Every Dawn of War IV multiplayer unit with its cost, health, armour and weapons, read from the game files (data build ${h(String(unitPages.build).split("\n")[0].split(".")[0])}). Each unit page shows which units it beats in a straight fight.</p></div>${cols}`;
+  const body = `<div class="head"><h1>Units</h1><p class="lede">Every Dawn of War IV multiplayer unit with its cost, health, armour and weapons, read from the game files (data build ${h(String(unitPages.build).split("\n")[0].split(".")[0])}). Each unit page shows which units it beats in a straight fight. <a href="${h(u("/patches"))}">What changed in each patch</a>.</p></div>${cols}`;
   return C.page("Dawn of War IV units: costs, HP, armour, weapons", body, { wide: true, og: { title: "Dawn of War IV units", description: "Costs, health, armour, weapons and matchups for every Dawn of War IV multiplayer unit, from the game files." } });
 }
 
@@ -1758,6 +1791,8 @@ async function handleGet(C) {
   if (p === "/admin" || p.startsWith("/admin/")) return admin(C, p.slice(6));
   if (p === "/sitemap.xml") return sitemap(C);
   if (p === "/units") return unitsIndex(C);
+  if (p === "/patches") return patchesIndex(C);
+  if ((m = /^\/patches\/(\d{3,8})$/.exec(p))) return patchPage(C, m[1]);
   if ((m = /^\/units\/(spm|ork|nec|adm)\/([a-z0-9-]{1,80})$/.exec(p))) return unitPage(C, m[1], m[2]);
   if (p === "/ads.txt") return C.send(200, `google.com, ${ADSENSE.replace("ca-", "")}, DIRECT, f08c47fec0942fa0\n`, "text/plain; charset=utf-8");
   if (p === "/me") return me(C);

@@ -1,0 +1,1913 @@
+{
+"build": "7087.119646.2026-12-10T12-45-40\n2026_12_delivery_patch1",
+"units": {
+"unit_adm_datasmith_standard_default": {
+"armor": 3,
+"build_time": 10.0,
+"cost": {
+"req": 90
+},
+"faction": "adm",
+"hp": 500,
+"invuln": 15,
+"models": 1,
+"name": "Cybernetica Datasmith",
+"slug": "cybernetica-datasmith",
+"weapons": [
+[
+"Gamma pistol",
+"ranged",
+40.0,
+4
+],
+[
+"Power fist",
+"melee",
+10.0,
+6
+]
+]
+},
+"unit_adm_dunecrawler_eradicbeamer_default": {
+"armor": 8,
+"build_time": 40.0,
+"cost": {
+"power": 60,
+"req": 550
+},
+"faction": "adm",
+"hp": 3200,
+"invuln": 20,
+"models": 1,
+"name": "Onager Dunecrawler",
+"slug": "onager-dunecrawler",
+"weapons": [
+[
+"Eradication beamer",
+"ranged",
+54.9,
+8
+]
+]
+},
+"unit_adm_electropriest_gauntlets_default": {
+"armor": 5,
+"build_time": 25.0,
+"cost": {
+"power": 20,
+"req": 250
+},
+"faction": "adm",
+"hp": 1500,
+"invuln": 15,
+"models": 5,
+"name": "Corpuscarii Electro-priests",
+"slug": "corpuscarii-electro-priests",
+"weapons": [
+[
+"Gauntlets",
+"melee",
+4.0,
+1
+],
+[
+"Gauntlets",
+"ranged",
+7.2,
+7
+]
+]
+},
+"unit_adm_ironstrider_cognisauto_default": {
+"armor": 7,
+"build_time": 30.0,
+"cost": {
+"power": 30,
+"req": 370
+},
+"faction": "adm",
+"hp": 2000,
+"invuln": 15,
+"models": 1,
+"name": "Ironstrider Ballistarius",
+"slug": "ironstrider-ballistarius",
+"weapons": [
+[
+"Cognis autocannon",
+"ranged",
+58.3,
+7
+]
+]
+},
+"unit_adm_kastelan_incencomb_default": {
+"armor": 7,
+"build_time": 40.0,
+"cost": {
+"power": 50,
+"req": 400
+},
+"faction": "adm",
+"hp": 2200,
+"invuln": 15,
+"models": 2,
+"name": "Kastelan Robot Maniple",
+"slug": "kastelan-robot-maniple",
+"weapons": [
+[
+"Incendine combustor",
+"ranged",
+0.0,
+5
+],
+[
+"Phosphor blaster",
+"ranged",
+8.5,
+7
+]
+]
+},
+"unit_adm_katabreach_hvyarcrifle_default": {
+"armor": 4,
+"build_time": 25.0,
+"cost": {
+"power": 15,
+"req": 190
+},
+"faction": "adm",
+"hp": 1800,
+"invuln": 10,
+"models": 3,
+"name": "Kataphron Breachers",
+"slug": "kataphron-breachers",
+"weapons": [
+[
+"Arc claw",
+"melee",
+16.0,
+3
+],
+[
+"Heavy arc rifle",
+"ranged",
+10.7,
+2
+]
+]
+},
+"unit_adm_katadestroy_gravcannon_default": {
+"armor": 3,
+"build_time": 25.0,
+"cost": {
+"power": 15,
+"req": 190
+},
+"faction": "adm",
+"hp": 1800,
+"invuln": 10,
+"models": 3,
+"name": "Kataphron Destroyers",
+"slug": "kataphron-destroyers",
+"weapons": [
+[
+"Close combat",
+"melee",
+5.8,
+2
+],
+[
+"Heavy grav cannon",
+"ranged",
+7.2,
+2
+],
+[
+"Phosphor blaster",
+"ranged",
+2.3,
+4
+]
+]
+},
+"unit_adm_knightcastellan_standard_default": {
+"armor": 10,
+"build_time": 15.0,
+"cost": {
+"power": 380,
+"req": 1000
+},
+"faction": "adm",
+"hp": 7000,
+"invuln": 15,
+"models": 1,
+"name": "Knight Castellan",
+"slug": "knight-castellan",
+"weapons": [
+[
+"Close combat",
+"melee",
+58.3,
+10
+],
+[
+"Plasma decimator",
+"ranged",
+26.7,
+10
+],
+[
+"Siegebreaker cannon (left)",
+"ranged",
+26.5,
+0
+],
+[
+"Siegebreaker cannon (right)",
+"ranged",
+34.0,
+0
+],
+[
+"Twin meltagun",
+"ranged",
+13.7,
+10
+],
+[
+"Volcano lance",
+"ranged",
+30.5,
+10
+]
+]
+},
+"unit_adm_sicarian_blades_default": {
+"armor": 4,
+"build_time": 20.0,
+"cost": {
+"power": 30,
+"req": 280
+},
+"faction": "adm",
+"hp": 1000,
+"invuln": 5,
+"models": 5,
+"name": "Sicarian Ruststalkers",
+"slug": "sicarian-ruststalkers",
+"weapons": [
+[
+"Transonic blades",
+"melee",
+20.0,
+4
+]
+]
+},
+"unit_adm_skimarshaluniq_default": {
+"armor": 4,
+"build_time": 30.0,
+"cost": {
+"power": 30,
+"req": 370
+},
+"faction": "adm",
+"hp": 1970,
+"invuln": 20,
+"models": 3,
+"name": "Skitarii Marshal",
+"slug": "skitarii-marshal",
+"weapons": [
+[
+"Close combat",
+"melee",
+1.2,
+1
+],
+[
+"Control stave",
+"melee",
+8.3,
+5
+],
+[
+"Plasma caliver",
+"ranged",
+5.4,
+3
+],
+[
+"Radium carbine",
+"ranged",
+2.8,
+0
+]
+]
+},
+"unit_adm_skiranger_galvrifle_default": {
+"armor": 2,
+"build_time": 10.0,
+"cost": {
+"req": 100
+},
+"faction": "adm",
+"hp": 1100,
+"invuln": 15,
+"models": 10,
+"name": "Skitarii Rangers",
+"slug": "skitarii-rangers",
+"weapons": [
+[
+"Close combat",
+"melee",
+1.1,
+1
+],
+[
+"Galvanic rifle",
+"ranged",
+2.8,
+1
+]
+]
+},
+"unit_adm_skivanguard_radium_default": {
+"armor": 2,
+"build_time": 10.0,
+"cost": {
+"req": 100
+},
+"faction": "adm",
+"hp": 1100,
+"invuln": 15,
+"models": 10,
+"name": "Skitarii Vanguards",
+"slug": "skitarii-vanguards",
+"weapons": [
+[
+"Close combat",
+"melee",
+1.2,
+1
+],
+[
+"Radium carbine",
+"ranged",
+2.5,
+1
+]
+]
+},
+"unit_adm_skorpius_belleroscannon_default": {
+"armor": 9,
+"build_time": null,
+"cost": {},
+"faction": "adm",
+"hp": 4200,
+"invuln": 0,
+"models": 1,
+"name": "Skorpius Disintegrator",
+"slug": "skorpius-disintegrator",
+"weapons": [
+[
+"Bellerophon cannon",
+"ranged",
+48.0,
+9
+],
+[
+"Bellerophon cannon (artillery)",
+"ranged",
+48.0,
+9
+],
+[
+"Heavy cognis stubber",
+"ranged",
+4.7,
+8
+]
+]
+},
+"unit_adm_tchnoarchuniq_default": {
+"armor": 4,
+"build_time": 45.0,
+"cost": {
+"power": 35,
+"req": 400
+},
+"faction": "adm",
+"hp": 2200,
+"invuln": 20,
+"models": 1,
+"name": "Technoarcheologist",
+"slug": "technoarcheologist",
+"weapons": [
+[
+"Axe",
+"melee",
+41.7,
+4
+],
+[
+"Eradication pistol",
+"ranged",
+33.3,
+5
+]
+]
+},
+"unit_adm_tchpriestuniq_default": {
+"armor": 8,
+"build_time": null,
+"cost": {},
+"faction": "adm",
+"hp": 1000,
+"invuln": 15,
+"models": 1,
+"name": "Nulpherus-1",
+"slug": "nulpherus-1",
+"weapons": [
+[
+"Axe",
+"melee",
+16.3,
+7
+],
+[
+"Volkite blaster",
+"ranged",
+21.0,
+5
+]
+]
+},
+"unit_nec_chronomancuniq_default": {
+"armor": 6,
+"build_time": 30.0,
+"cost": {
+"dominion": 45
+},
+"faction": "nec",
+"hp": 2000,
+"invuln": 40,
+"models": 1,
+"name": "Chronomancer",
+"slug": "chronomancer",
+"weapons": [
+[
+"Aeonstave",
+"melee",
+37.5,
+5
+],
+[
+"Aeonstave (ranged)",
+"ranged",
+35.1,
+5
+]
+]
+},
+"unit_nec_deathmark_disintegrator_default": {
+"armor": 3,
+"build_time": 30.0,
+"cost": {
+"dominion": 30
+},
+"faction": "nec",
+"hp": 1000,
+"invuln": 0,
+"models": 5,
+"name": "Deathmarks",
+"slug": "deathmarks",
+"weapons": [
+[
+"Close combat",
+"melee",
+4.0,
+0
+],
+[
+"Synaptic disintegrator",
+"ranged",
+20.0,
+5
+]
+]
+},
+"unit_nec_destroyerhvylok_exterm_default": {
+"armor": 7,
+"build_time": 40.0,
+"cost": {
+"dominion": 60
+},
+"faction": "nec",
+"hp": 2000,
+"invuln": 0,
+"models": 1,
+"name": "Lokhust Heavy Destroyer",
+"slug": "lokhust-heavy-destroyer",
+"weapons": [
+[
+"Close combat",
+"melee",
+10.0,
+4
+],
+[
+"Enmitic exterminator",
+"ranged",
+28.0,
+9
+]
+]
+},
+"unit_nec_destroyerskorpekh_blades_default": {
+"armor": 5,
+"build_time": 40.0,
+"cost": {
+"dominion": 40
+},
+"faction": "nec",
+"hp": 2550,
+"invuln": 0,
+"models": 3,
+"name": "Skorpekh Destroyers",
+"slug": "skorpekh-destroyers",
+"weapons": [
+[
+"Hyperphase thresher",
+"melee",
+21.7,
+6
+]
+]
+},
+"unit_nec_doomstalker_standard_default": {
+"armor": 9,
+"build_time": 40.0,
+"cost": {
+"dominion": 110
+},
+"faction": "nec",
+"hp": 4000,
+"invuln": 0,
+"models": 1,
+"name": "Canoptek Doomstalker",
+"slug": "canoptek-doomstalker",
+"weapons": [
+[
+"Doomsday blaster",
+"ranged",
+166.7,
+11
+],
+[
+"Twin gauss flayer",
+"ranged",
+18.3,
+9
+]
+]
+},
+"unit_nec_immortal_gaussblaster_default": {
+"armor": 4,
+"build_time": 15.0,
+"cost": {
+"dominion": 20
+},
+"faction": "nec",
+"hp": 2000,
+"invuln": 0,
+"models": 5,
+"name": "Immortals",
+"slug": "immortals",
+"weapons": [
+[
+"Close combat",
+"melee",
+4.0,
+0
+],
+[
+"Gauss blaster",
+"ranged",
+10.0,
+6
+]
+]
+},
+"unit_nec_lychguard_hyperphaseswd_default": {
+"armor": 6,
+"build_time": 25.0,
+"cost": {
+"dominion": 50
+},
+"faction": "nec",
+"hp": 2750,
+"invuln": 0,
+"models": 5,
+"name": "Lychguards",
+"slug": "lychguards",
+"weapons": [
+[
+"Hyperphase sword",
+"melee",
+20.0,
+4
+]
+]
+},
+"unit_nec_monolith_gaussfluxarcs_default": {
+"armor": 10,
+"build_time": 45.0,
+"cost": {
+"dominion": 120
+},
+"faction": "nec",
+"hp": 7000,
+"invuln": 0,
+"models": 1,
+"name": "Monolith",
+"slug": "monolith",
+"weapons": [
+[
+"Gauss flux arcs",
+"ranged",
+0.9,
+5
+],
+[
+"Particle whip",
+"ranged",
+98.8,
+10
+]
+]
+},
+"unit_nec_scarabs_standard_default": {
+"armor": 1,
+"build_time": 10.0,
+"cost": {
+"dominion": 6
+},
+"faction": "nec",
+"hp": 1050,
+"invuln": 0,
+"models": 3,
+"name": "Canoptek Scarabs",
+"slug": "canoptek-scarabs",
+"weapons": [
+[
+"Claws",
+"melee",
+6.7,
+1
+]
+]
+},
+"unit_nec_skorpekhlduniq_default": {
+"armor": 7,
+"build_time": 30.0,
+"cost": {
+"dominion": 60
+},
+"faction": "nec",
+"hp": 2200,
+"invuln": 15,
+"models": 1,
+"name": "Skorpekh Lord",
+"slug": "skorpekh-lord",
+"weapons": [
+[
+"Claw",
+"melee",
+86.7,
+5
+],
+[
+"Enmitic annihilator",
+"ranged",
+51.7,
+8
+]
+]
+},
+"unit_nec_spyder_claws_default": {
+"armor": 4,
+"build_time": 25.0,
+"cost": {
+"dominion": 25
+},
+"faction": "nec",
+"hp": 1500,
+"invuln": 0,
+"models": 1,
+"name": "Canoptek Spyder",
+"slug": "canoptek-spyder",
+"weapons": [
+[
+"Claws",
+"melee",
+66.7,
+3
+]
+]
+},
+"unit_nec_tristalker_heatray_default": {
+"armor": 6,
+"build_time": 35.0,
+"cost": {
+"dominion": 45
+},
+"faction": "nec",
+"hp": 3000,
+"invuln": 0,
+"models": 1,
+"name": "Triarch Stalker",
+"slug": "triarch-stalker",
+"weapons": [
+[
+"Close combat",
+"melee",
+30.0,
+8
+],
+[
+"Heat ray (dispersed)",
+"ranged",
+149.3,
+3
+],
+[
+"Heat ray (focused)",
+"ranged",
+120.0,
+8
+]
+]
+},
+"unit_nec_voiddragon_standard_default": {
+"armor": 6,
+"build_time": 40.0,
+"cost": {
+"dominion": 150
+},
+"faction": "nec",
+"hp": 10000,
+"invuln": 0,
+"models": 1,
+"name": "C'tan Shard of the Void Dragon",
+"slug": "c-tan-shard-of-the-void-dragon",
+"weapons": [
+[
+"Canoptek blades",
+"melee",
+70.0,
+10
+],
+[
+"Spear",
+"ranged",
+7.1,
+10
+]
+]
+},
+"unit_nec_warrior_gaussflayer_default": {
+"armor": 4,
+"build_time": 15.0,
+"cost": {
+"dominion": 12
+},
+"faction": "nec",
+"hp": 2100,
+"invuln": 0,
+"models": 10,
+"name": "Necron Warriors",
+"slug": "necron-warriors",
+"weapons": [
+[
+"Close combat",
+"melee",
+2.0,
+1
+],
+[
+"Gauss flayer",
+"ranged",
+3.3,
+5
+]
+]
+},
+"unit_nec_wraith_claws_default": {
+"armor": 6,
+"build_time": 30.0,
+"cost": {
+"dominion": 55
+},
+"faction": "nec",
+"hp": 2400,
+"invuln": 40,
+"models": 3,
+"name": "Canoptek Wraiths",
+"slug": "canoptek-wraiths",
+"weapons": [
+[
+"Claws",
+"melee",
+29.2,
+7
+]
+]
+},
+"unit_ork_alphasquiguniq_default": {
+"armor": 6,
+"build_time": null,
+"cost": {},
+"faction": "ork",
+"hp": 4100,
+"invuln": 0,
+"models": 1,
+"name": "Squigosaur",
+"slug": "squigosaur",
+"weapons": [
+[
+"Close combat",
+"melee",
+91.7,
+5
+]
+]
+},
+"unit_ork_bbosssquiguniq_default": {
+"armor": 5,
+"build_time": 30.0,
+"cost": {
+"power": 40,
+"req": 550,
+"waaagh": 18
+},
+"faction": "ork",
+"hp": 2800,
+"invuln": 0,
+"models": 1,
+"name": "Beastboss on Squigosaur",
+"slug": "beastboss-on-squigosaur",
+"weapons": [
+[
+"Close combat",
+"melee",
+50.0,
+4
+],
+[
+"Slugga",
+"ranged",
+35.0,
+4
+]
+]
+},
+"unit_ork_bbossuniq_default": {
+"armor": 4,
+"build_time": 30.0,
+"cost": {
+"power": 20,
+"req": 375,
+"waaagh": 10
+},
+"faction": "ork",
+"hp": 2800,
+"invuln": 0,
+"models": 1,
+"name": "Beastboss",
+"slug": "beastboss",
+"weapons": [
+[
+"Beast choppa",
+"melee",
+50.0,
+4
+],
+[
+"Kustom shoota",
+"ranged",
+25.0,
+4
+]
+]
+},
+"unit_ork_beastboy_choppa_default": {
+"armor": 3,
+"build_time": 15.0,
+"cost": {
+"power": 15,
+"req": 150
+},
+"faction": "ork",
+"hp": 3000,
+"invuln": 0,
+"models": 10,
+"name": "Beast Snagga Boyz",
+"slug": "beast-snagga-boyz",
+"weapons": [
+[
+"Choppa",
+"melee",
+5.0,
+2
+],
+[
+"Slugga",
+"ranged",
+1.6,
+1
+]
+]
+},
+"unit_ork_bombsquig_standard_default": {
+"armor": 1,
+"build_time": 15.0,
+"cost": {
+"power": 25,
+"req": 50
+},
+"faction": "ork",
+"hp": 600,
+"invuln": 0,
+"models": 5,
+"name": "Bomb Squig Horde",
+"slug": "bomb-squig-horde",
+"weapons": []
+},
+"unit_ork_choppaboy_choppa_default": {
+"armor": 1,
+"build_time": 15.0,
+"cost": {
+"req": 160
+},
+"faction": "ork",
+"hp": 1400,
+"invuln": 0,
+"models": 10,
+"name": "Slugga Boyz",
+"slug": "slugga-boyz",
+"weapons": [
+[
+"Choppa",
+"melee",
+2.9,
+1
+],
+[
+"Slugga",
+"ranged",
+1.6,
+1
+]
+]
+},
+"unit_ork_deffdread_bigshoota_default": {
+"armor": 5,
+"build_time": 20.0,
+"cost": {
+"power": 40,
+"req": 430,
+"waaagh": 28
+},
+"faction": "ork",
+"hp": 4000,
+"invuln": 0,
+"models": 1,
+"name": "Deff Dread",
+"slug": "deff-dread",
+"weapons": [
+[
+"Big shoota",
+"ranged",
+26.7,
+7
+],
+[
+"Close combat",
+"melee",
+60.0,
+7
+]
+]
+},
+"unit_ork_deffkopta_rokkit_default": {
+"armor": 5,
+"build_time": 20.0,
+"cost": {
+"power": 20,
+"req": 300
+},
+"faction": "ork",
+"hp": 2100,
+"invuln": 0,
+"models": 3,
+"name": "Deffkoptas",
+"slug": "deffkoptas",
+"weapons": [
+[
+"Close combat",
+"melee",
+4.2,
+4
+],
+[
+"Rokkit launcha",
+"ranged",
+40.0,
+6
+],
+[
+"Slugga",
+"ranged",
+1.2,
+4
+]
+]
+},
+"unit_ork_flashgitz_snazzgun_default": {
+"armor": 4,
+"build_time": 20.0,
+"cost": {
+"power": 25,
+"req": 250,
+"waaagh": 10
+},
+"faction": "ork",
+"hp": 2500,
+"invuln": 0,
+"models": 5,
+"name": "Flash Gitz",
+"slug": "flash-gitz",
+"weapons": [
+[
+"Choppa",
+"melee",
+2.5,
+0
+],
+[
+"Snazzgun",
+"ranged",
+8.8,
+7
+]
+]
+},
+"unit_ork_gorkanaut_megashoota_default": {
+"armor": 8,
+"build_time": 60.0,
+"cost": {
+"power": 100,
+"req": 800,
+"waaagh": 70
+},
+"faction": "ork",
+"hp": 10000,
+"invuln": 0,
+"models": 1,
+"name": "Gorkanaut",
+"slug": "gorkanaut",
+"weapons": [
+[
+"Close combat",
+"melee",
+108.3,
+9
+],
+[
+"Mega shoota",
+"ranged",
+75.0,
+6
+],
+[
+"Skorcha",
+"ranged",
+0.0,
+5
+],
+[
+"Twin big shoota",
+"ranged",
+15.0,
+5
+]
+]
+},
+"unit_ork_gretchin_blasta_default": {
+"armor": 1,
+"build_time": 10.0,
+"cost": {
+"req": 50
+},
+"faction": "ork",
+"hp": 600,
+"invuln": 0,
+"models": 10,
+"name": "Gretchin",
+"slug": "gretchin",
+"weapons": [
+[
+"Grot blasta",
+"ranged",
+0.5,
+1
+],
+[
+"Knife",
+"melee",
+0.5,
+0
+]
+]
+},
+"unit_ork_gunwagon_kannon_default": {
+"armor": 7,
+"build_time": 25.0,
+"cost": {
+"power": 50,
+"req": 500,
+"waaagh": 40
+},
+"faction": "ork",
+"hp": 6500,
+"invuln": 0,
+"models": 1,
+"name": "Gunwagon",
+"slug": "gunwagon",
+"weapons": [
+[
+"Big shoota",
+"ranged",
+2.3,
+8
+],
+[
+"Big shoota",
+"ranged",
+4.7,
+8
+],
+[
+"Kannon",
+"ranged",
+44.8,
+9
+],
+[
+"Mounted big shoota",
+"ranged",
+5.8,
+8
+]
+]
+},
+"unit_ork_meganob_kustomshoota_default": {
+"armor": 6,
+"build_time": 25.0,
+"cost": {
+"power": 40,
+"req": 350,
+"waaagh": 18
+},
+"faction": "ork",
+"hp": 4800,
+"invuln": 0,
+"models": 3,
+"name": "Meganobz",
+"slug": "meganobz",
+"weapons": [
+[
+"Kustom shoota",
+"ranged",
+25.0,
+4
+],
+[
+"Power klaw",
+"melee",
+27.5,
+7
+]
+]
+},
+"unit_ork_mekboy_standard_default": {
+"armor": 4,
+"build_time": 15.0,
+"cost": {
+"power": 10,
+"req": 100
+},
+"faction": "ork",
+"hp": 1000,
+"invuln": 0,
+"models": 1,
+"name": "Mekboy",
+"slug": "mekboy",
+"weapons": [
+[
+"Choppa",
+"melee",
+8.3,
+2
+],
+[
+"Kustom mega-slugga",
+"ranged",
+37.1,
+5
+]
+]
+},
+"unit_ork_shootaboy_shoota_default": {
+"armor": 1,
+"build_time": 15.0,
+"cost": {
+"req": 160
+},
+"faction": "ork",
+"hp": 1200,
+"invuln": 0,
+"models": 10,
+"name": "Shoota Boyz",
+"slug": "shoota-boyz",
+"weapons": [
+[
+"Choppa",
+"melee",
+2.5,
+0
+],
+[
+"Shoota",
+"ranged",
+2.1,
+1
+]
+]
+},
+"unit_ork_squighogboy_standard_default": {
+"armor": 2,
+"build_time": 20.0,
+"cost": {
+"power": 20,
+"req": 250
+},
+"faction": "ork",
+"hp": 1500,
+"invuln": 0,
+"models": 3,
+"name": "Squighog Boyz",
+"slug": "squighog-boyz",
+"weapons": [
+[
+"Stikka",
+"melee",
+18.3,
+2
+]
+]
+},
+"unit_ork_stormboy_choppa_default": {
+"armor": 2,
+"build_time": 15.0,
+"cost": {
+"power": 5,
+"req": 210
+},
+"faction": "ork",
+"hp": 2500,
+"invuln": 0,
+"models": 10,
+"name": "Stormboyz",
+"slug": "stormboyz",
+"weapons": [
+[
+"Choppa",
+"melee",
+4.5,
+3
+],
+[
+"Slugga",
+"ranged",
+0.8,
+1
+]
+]
+},
+"unit_ork_warbossuniq_default": {
+"armor": 6,
+"build_time": 30.0,
+"cost": {
+"power": 30,
+"req": 400,
+"waaagh": 18
+},
+"faction": "ork",
+"hp": 3500,
+"invuln": 0,
+"models": 1,
+"name": "Warboss",
+"slug": "warboss",
+"weapons": [
+[
+"Big shoota",
+"ranged",
+16.7,
+6
+],
+[
+"Close combat",
+"melee",
+58.3,
+6
+],
+[
+"Kustom shoota",
+"ranged",
+25.0,
+4
+]
+]
+},
+"unit_ork_wurrboybase_default": {
+"armor": 4,
+"build_time": 25.0,
+"cost": {
+"power": 30,
+"req": 200,
+"waaagh": 18
+},
+"faction": "ork",
+"hp": 1700,
+"invuln": 0,
+"models": 1,
+"name": "Wurrboy",
+"slug": "wurrboy",
+"weapons": [
+[
+"Close combat",
+"melee",
+35.0,
+3
+],
+[
+"Eyez of Mork",
+"ranged",
+25.1,
+7
+]
+]
+},
+"unit_ork_wurrboyjaw_default": {
+"armor": 1,
+"build_time": null,
+"cost": {},
+"faction": "ork",
+"hp": 120,
+"invuln": 0,
+"models": 1,
+"name": "Wurrboy Jaw Wurrboy",
+"slug": "wurrboy-jaw-wurrboy",
+"weapons": [
+[
+"Area attack",
+"ranged",
+200.0,
+7
+]
+]
+},
+"unit_ork_wurrboyuniq_default": {
+"armor": 5,
+"build_time": 30.0,
+"cost": {
+"power": 20,
+"req": 400,
+"waaagh": 18
+},
+"faction": "ork",
+"hp": 1700,
+"invuln": 0,
+"models": 1,
+"name": "Buzzsnap",
+"slug": "buzzsnap",
+"weapons": [
+[
+"Close combat",
+"melee",
+35.0,
+3
+],
+[
+"Eyez of Mork",
+"ranged",
+25.1,
+7
+]
+]
+},
+"unit_spm_asintercessor_chainswd_default": {
+"armor": 4,
+"build_time": 15.0,
+"cost": {
+"req": 400
+},
+"faction": "spm",
+"hp": 1700,
+"invuln": 0,
+"models": 5,
+"name": "Assault Intercessor Squad",
+"slug": "assault-intercessor-squad",
+"weapons": [
+[
+"Chainsword",
+"melee",
+15.5,
+2
+],
+[
+"Heavy bolt pistol",
+"ranged",
+7.0,
+1
+]
+]
+},
+"unit_spm_bladeguard_default": {
+"armor": 7,
+"build_time": 25.0,
+"cost": {
+"power": 20,
+"req": 500
+},
+"faction": "spm",
+"hp": 2400,
+"invuln": 50,
+"models": 3,
+"name": "Bladeguard Veteran Squad",
+"slug": "bladeguard-veteran-squad",
+"weapons": [
+[
+"Heavy bolt pistol",
+"ranged",
+5.8,
+3
+],
+[
+"Power sword",
+"melee",
+46.7,
+5
+]
+]
+},
+"unit_spm_chaplainuniq_default": {
+"armor": 5,
+"build_time": 40.0,
+"cost": {
+"power": 40,
+"req": 550
+},
+"faction": "spm",
+"hp": 1600,
+"invuln": 20,
+"models": 1,
+"name": "Chaplain",
+"slug": "chaplain",
+"weapons": [
+[
+"Bolt pistol",
+"ranged",
+9.3,
+3
+],
+[
+"Close combat",
+"melee",
+80.0,
+6
+],
+[
+"Twin bolt rifle",
+"ranged",
+25.0,
+6
+]
+]
+},
+"unit_spm_chflibruniq_default": {
+"armor": 4,
+"build_time": 30.0,
+"cost": {
+"power": 50,
+"req": 350
+},
+"faction": "spm",
+"hp": 2000,
+"invuln": 0,
+"models": 1,
+"name": "Chief Librarian",
+"slug": "chief-librarian",
+"weapons": [
+[
+"Force staff",
+"melee",
+43.3,
+6
+],
+[
+"Heavy bolt pistol",
+"ranged",
+21.7,
+3
+]
+]
+},
+"unit_spm_dreadnoughtrdm_onsgatling_default": {
+"armor": 8,
+"build_time": 30.0,
+"cost": {
+"power": 55,
+"req": 550
+},
+"faction": "spm",
+"hp": 5500,
+"invuln": 0,
+"models": 1,
+"name": "Redemptor Dreadnought",
+"slug": "redemptor-dreadnought",
+"weapons": [
+[
+"Close combat",
+"melee",
+100.0,
+9
+],
+[
+"Heavy flamer",
+"ranged",
+0.0,
+4
+],
+[
+"Heavy onslaught gatling cannon",
+"ranged",
+83.3,
+5
+]
+]
+},
+"unit_spm_eliminator_boltsniper_default": {
+"armor": 3,
+"build_time": 20.0,
+"cost": {
+"req": 450
+},
+"faction": "spm",
+"hp": 900,
+"invuln": 0,
+"models": 3,
+"name": "Eliminator Squad",
+"slug": "eliminator-squad",
+"weapons": [
+[
+"Bolt sniper rifle",
+"ranged",
+20.7,
+3
+],
+[
+"Close combat",
+"melee",
+7.5,
+1
+]
+]
+},
+"unit_spm_eradic_meltarifle_default": {
+"armor": 5,
+"build_time": 25.0,
+"cost": {
+"power": 20,
+"req": 450
+},
+"faction": "spm",
+"hp": 1800,
+"invuln": 0,
+"models": 3,
+"name": "Eradicator Squad",
+"slug": "eradicator-squad",
+"weapons": [
+[
+"Close combat",
+"melee",
+6.7,
+2
+],
+[
+"Melta rifle",
+"ranged",
+35.4,
+6
+]
+]
+},
+"unit_spm_gladiator_reaper_default": {
+"armor": 9,
+"build_time": 30.0,
+"cost": {
+"power": 65,
+"req": 600
+},
+"faction": "spm",
+"hp": 6800,
+"invuln": 0,
+"models": 1,
+"name": "Gladiator Reaper",
+"slug": "gladiator-reaper",
+"weapons": [
+[
+"Heavy onslaught gatling cannon",
+"ranged",
+105.0,
+6
+],
+[
+"Tempest bolter",
+"ranged",
+11.7,
+5
+]
+]
+},
+"unit_spm_infiltrat_boltcarbine_default": {
+"armor": 3,
+"build_time": 10.0,
+"cost": {
+"req": 300
+},
+"faction": "spm",
+"hp": 1100,
+"invuln": 0,
+"models": 5,
+"name": "Infiltrator Squad",
+"slug": "infiltrator-squad",
+"weapons": [
+[
+"Bolt carbine",
+"ranged",
+9.5,
+1
+],
+[
+"Close combat",
+"melee",
+6.7,
+1
+]
+]
+},
+"unit_spm_intercessor_boltrifle_default": {
+"armor": 4,
+"build_time": 15.0,
+"cost": {
+"req": 400
+},
+"faction": "spm",
+"hp": 1400,
+"invuln": 0,
+"models": 5,
+"name": "Intercessor Squad",
+"slug": "intercessor-squad",
+"weapons": [
+[
+"Bolt rifle",
+"ranged",
+12.0,
+3
+],
+[
+"Close combat",
+"melee",
+8.3,
+1
+]
+]
+},
+"unit_spm_invictor_incendium_default": {
+"armor": 6,
+"build_time": 20.0,
+"cost": {
+"power": 40,
+"req": 470
+},
+"faction": "spm",
+"hp": 3800,
+"invuln": 0,
+"models": 1,
+"name": "Invictor Tactical Warsuit",
+"slug": "invictor-tactical-warsuit",
+"weapons": [
+[
+"Close combat",
+"melee",
+75.0,
+8
+],
+[
+"Heavy bolter",
+"ranged",
+10.8,
+4
+],
+[
+"Incendium cannon",
+"ranged",
+0.0,
+4
+],
+[
+"Twin ironhail heavy stubber",
+"ranged",
+7.5,
+2
+]
+]
+},
+"unit_spm_outrider_standard_default": {
+"armor": 5,
+"build_time": 20.0,
+"cost": {
+"power": 15,
+"req": 450
+},
+"faction": "spm",
+"hp": 1950,
+"invuln": 0,
+"models": 3,
+"name": "Outrider Squad",
+"slug": "outrider-squad",
+"weapons": [
+[
+"Close combat",
+"melee",
+35.0,
+6
+],
+[
+"Heavy bolt pistol",
+"ranged",
+5.8,
+3
+],
+[
+"Twin bolt rifle",
+"ranged",
+16.7,
+6
+]
+]
+},
+"unit_spm_phoboscptuniq_default": {
+"armor": 3,
+"build_time": 30.0,
+"cost": {
+"power": 30,
+"req": 350
+},
+"faction": "spm",
+"hp": 800,
+"invuln": 0,
+"models": 1,
+"name": "Captain",
+"slug": "captain",
+"weapons": [
+[
+"Bolt sniper rifle",
+"ranged",
+78.7,
+4
+],
+[
+"Close combat",
+"melee",
+11.3,
+1
+]
+]
+},
+"unit_spm_repulsorexec_plasmainci_default": {
+"armor": 10,
+"build_time": 45.0,
+"cost": {
+"power": 85,
+"req": 700
+},
+"faction": "spm",
+"hp": 9500,
+"invuln": 0,
+"models": 1,
+"name": "Repulsor Executioner",
+"slug": "repulsor-executioner",
+"weapons": [
+[
+"Heavy onslaught gatling cannon",
+"ranged",
+58.3,
+5
+],
+[
+"Plasma incinerator",
+"ranged",
+50.9,
+12
+],
+[
+"Storm bolter",
+"ranged",
+11.7,
+6
+],
+[
+"Twin Icarus ironhail heavy stubber",
+"ranged",
+58.3,
+8
+],
+[
+"Twin heavy bolter",
+"ranged",
+16.7,
+7
+]
+]
+},
+"unit_spm_termcptuniq_default": {
+"armor": 7,
+"build_time": 40.0,
+"cost": {
+"power": 50,
+"req": 450
+},
+"faction": "spm",
+"hp": 3000,
+"invuln": 15,
+"models": 1,
+"name": "Company Master",
+"slug": "company-master",
+"weapons": [
+[
+"Power sword",
+"melee",
+83.3,
+4
+],
+[
+"Storm bolter",
+"ranged",
+33.3,
+4
+]
+]
+},
+"unit_spm_terminator_stormbolter_default": {
+"armor": 8,
+"build_time": 30.0,
+"cost": {
+"power": 40,
+"req": 550
+},
+"faction": "spm",
+"hp": 3100,
+"invuln": 15,
+"models": 5,
+"name": "Terminator Squad",
+"slug": "terminator-squad",
+"weapons": [
+[
+"Power fist",
+"melee",
+36.7,
+8
+],
+[
+"Storm bolter",
+"ranged",
+16.7,
+3
+]
+]
+}
+}
+}
