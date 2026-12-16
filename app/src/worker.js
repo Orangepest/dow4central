@@ -221,7 +221,7 @@ ${this.ogTags(title, og)}${this.test ? '<meta name="robots" content="noindex">\n
 ${this.test ? "" : `<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${ADSENSE}" crossorigin="anonymous"></script>`}
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Michroma&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="${u("/static/css/style.css?25")}">
+<link rel="stylesheet" href="${u("/static/css/style.css?26")}">
 </head>
 <body>
 <header class="top"><div class="bar">
@@ -532,19 +532,37 @@ async function apiModLadder(C) {
   return C.send(200, { ok: true, board, players: lines.length });
 }
 
+const ROMAN = ["I", "II", "III"];
+
+function ladderFac(board) {
+  const f = /^faction-(\d+)$/.exec(board);
+  return f ? LADDER_FACTION[f[1]] || "none" : "all";
+}
+
+function ladderEmblem(board, cls = "lemb") {
+  const f = ladderFac(board);
+  const src = f === "all" ? "/static/img/dow4-64.png" : `/static/img/fac/${f}.webp`;
+  return `<img class="${cls}" src="${h(u(src))}" alt="" width="40" height="40" loading="lazy">`;
+}
+
 async function ladderPage(C) {
   const db = C.db;
   const boards = (await ladderBoards(C)).sort((x, y) => (x.board.startsWith("faction-") - y.board.startsWith("faction-")) || x.board.localeCompare(y.board));
   const q = C.q("q").trim().slice(0, 40);
+  const og = { title: "Dawn of War IV ladder", description: "Search the Dawn of War IV ladder by player name: rank, rating and record for the overall and every faction ladder." };
   if (!boards.length) {
-    const body = '<div class="head"><h1>Ladder</h1><p class="lede">The ranked ladder will appear here soon, searchable by player name, which the game itself cannot do.</p></div>';
-    return C.page("Dawn of War IV ladder", body, { og: { title: "Dawn of War IV ranked ladder", description: "Search the Dawn of War IV ranked ladder by player name." } });
+    const body = '<section class="lhero"><p class="vox">+++ Awaiting transmission +++</p><h1>The Ladder</h1><p class="lede">The ladder will appear here soon, searchable by player name, which the game itself cannot do.</p></section>';
+    return C.page("Dawn of War IV ladder", body, { wide: true, og });
   }
   const cur = boards.find((b) => b.board === C.q("b")) || boards[0];
   let page = parseInt(C.q("page", "1"), 10);
   if (!(page >= 1)) page = 1;
-  const tabs = boards.map((b) => `<a href="${h(u("/ladder?b=" + encodeURIComponent(b.board)))}"${b.board === cur.board && !q ? ' aria-current="page"' : ""}>${h(boardLabel(b))}</a>`).join("");
-  let rows, title, pages = "";
+  const players = new Map(boards.map((b) => [b.board, b.players]));
+  const tabs = boards.map((b) => {
+    const on = b.board === cur.board && !q;
+    return `<a class="lcard f-${ladderFac(b.board)}" href="${h(u("/ladder?b=" + encodeURIComponent(b.board)))}"${on ? ' aria-current="page"' : ""}>${ladderEmblem(b.board)}<span><b>${h(boardLabel(b))}</b><small>${fmtComma(b.players)} commanders</small></span></a>`;
+  }).join("");
+  let rows, title, pages = "", podium = "";
   if (q) {
     const needle = nameKey(q);
     rows = [];
@@ -563,7 +581,7 @@ async function ladderPage(C) {
       });
       rows.sort((x, y) => x.rank - y.rank);
     }
-    title = `${rows.length}${rows.length === 200 ? "+" : ""} result${rows.length === 1 ? "" : "s"} for “${h(q)}”`;
+    title = `${rows.length}${rows.length === 200 ? "+" : ""} record${rows.length === 1 ? "" : "s"} for “${h(q)}”`;
   } else {
     const t = await ladderRows(C, cur.board);
     let st = 0;
@@ -573,15 +591,15 @@ async function ladderPage(C) {
       for (let k = 0; k < LADDER_PER_PAGE && st < t.length; k++) {
         let en = t.indexOf("\n", st);
         if (en === -1) en = t.length;
-        rows.push(ladderRow(t.slice(st, en)));
+        rows.push({ ...ladderRow(t.slice(st, en)), board: cur.board });
         st = en + 1;
       }
     }
     const n = Math.ceil(cur.players / LADDER_PER_PAGE);
-    title = `${boardLabel(cur)}: ${fmtComma(cur.players)} players`;
+    title = page === 1 ? `${h(boardLabel(cur))} standings` : `${h(boardLabel(cur))}: ranks ${fmtComma((page - 1) * LADDER_PER_PAGE + 1)} to ${fmtComma(Math.min(page * LADDER_PER_PAGE, cur.players))}`;
     if (n > 1) {
       const l = (p) => h(u(`/ladder?b=${encodeURIComponent(cur.board)}&page=${p}`));
-      pages = `<nav class="pages">${page > 1 ? `<a href="${l(page - 1)}">Higher</a>` : ""}<span>Page ${page} of ${n}</span>${page < n ? `<a href="${l(page + 1)}">Lower</a>` : ""}</nav>`;
+      pages = `<nav class="pages lpages">${page > 1 ? `<a href="${l(1)}">« Top</a><a href="${l(page - 1)}">‹ Higher</a>` : ""}<span>Page ${page} of ${fmtComma(n)}</span>${page < n ? `<a href="${l(page + 1)}">Lower ›</a>` : ""}</nav>`;
     }
   }
   const keys = [...new Set(rows.map((r) => r.name_key).filter(Boolean))];
@@ -592,18 +610,28 @@ async function ladderPage(C) {
     for (const x of r.results) known.add(x.name_key);
   }
   const blabel = new Map(boards.map((b) => [b.board, boardLabel(b)]));
+  const who = (r) => r.name ? (known.has(r.name_key) ? `<a href="${h(u("/p/" + quote(r.name_key)))}">${h(r.name)}</a>` : h(r.name)) : '<span class="mute">Unknown</span>';
+  const wr = (r) => { const g = r.won + r.lost; return g ? Math.round(100 * r.won / g) : null; };
+  const top = (r) => { const n = players.get(r.board) || 1; const t = Math.max(1, Math.ceil(100 * r.rank / n)); return t <= 50 ? `top ${t}%` : ""; };
+  if (!q && page === 1 && rows.length >= 3) {
+    const card = (r, i) => `<div class="pod p${i + 1}"><div class="pnum">${ROMAN[i]}</div><div class="pname">${who(r)}</div><div class="prat">${fmtComma(Math.round(r.rating))}<small>rating</small></div><div class="prec"><span class="w">${r.won}</span> – <span class="l">${r.lost}</span>${wr(r) !== null ? ` · ${wr(r)}%` : ""}</div></div>`;
+    podium = `<div class="podium">${card(rows[1], 1)}${card(rows[0], 0)}${card(rows[2], 2)}</div>`;
+  }
   const tr = rows.map((r) => {
-    const games = r.won + r.lost;
-    const nm = r.name ? (known.has(r.name_key) ? `<a href="${h(u("/p/" + quote(r.name_key)))}">${h(r.name)}</a>` : h(r.name)) : '<span class="mute">unknown</span>';
-    return `<tr><td class="num">${r.rank}</td>${q ? `<td>${h(blabel.get(r.board) || r.board)}</td>` : ""}<td>${nm}</td><td class="num">${Math.round(r.rating)}</td><td class="num">${r.won}</td><td class="num">${r.lost}</td><td class="num">${games ? Math.round(100 * r.won / games) + "%" : "–"}</td><td class="num mute">${r.pct ? "top " + r.pct + "%" : ""}</td></tr>`;
+    const w = wr(r);
+    const medal = r.rank <= 3 ? ` m${r.rank}` : r.rank <= 10 ? " m10" : "";
+    return `<tr class="f-${ladderFac(r.board)}${medal}"><td class="lrank">${fmtComma(r.rank)}</td>${q ? `<td class="lboard">${ladderEmblem(r.board, "lemb sm")}${h(blabel.get(r.board) || r.board)}</td>` : ""}<td class="lname">${who(r)}</td><td class="num lrat">${fmtComma(Math.round(r.rating))}</td><td class="num lrec"><span class="w">${r.won}</span><span class="sep">–</span><span class="l">${r.lost}</span></td><td class="lwr">${w === null ? "–" : `<span class="wbar"><i style="width:${w}%"></i></span>${w}%`}</td><td class="num ltop">${top(r)}</td></tr>`;
   }).join("");
   const updated = Math.max(...boards.map((b) => b.updated));
-  const body = `<div class="head"><h1>Ladder</h1><p class="lede">Dawn of War IV ranked ladder, searchable by name. Updated ${h(ago(updated))}. Names link to a player's uploaded replays when the site has some.</p>`
-    + `<form class="go" action="${h(u("/ladder"))}" method="get" role="search"><input type="search" name="q" value="${h(q)}" placeholder="Find a player" aria-label="Find a player on the ladder"><button type="submit">Search</button></form></div>`
-    + `<nav class="ltabs">${tabs}</nav><h2 class="ltitle">${title}</h2>`
-    + (rows.length ? `<table class="utable ladder"><thead><tr><th class="num">Rank</th>${q ? "<th>Ladder</th>" : ""}<th>Player</th><th class="num">Rating</th><th class="num">Won</th><th class="num">Lost</th><th class="num">Win rate</th><th class="num"></th></tr></thead><tbody>${tr}</tbody></table>` : '<p class="mute">No players found.</p>')
-    + pages;
-  return C.page(q ? `${q} on the Dawn of War IV ladder` : "Dawn of War IV ladder", body, { wide: true, og: { title: "Dawn of War IV ranked ladder", description: "Search the Dawn of War IV ranked ladder by player name: rank, rating and wins for every ladder." } });
+  const season = cur.season || boards[0].season || "";
+  const body = `<section class="lhero"><img class="seal" src="${h(u("/static/img/fac/" + (ladderFac(cur.board) === "all" || q ? "spm" : ladderFac(cur.board)) + ".webp"))}" alt=""><p class="vox">+++ ${h(season)} · Updated ${h(ago(updated))} +++</p><h1>The Ladder</h1>`
+    + `<p class="lede">Every ranked commander in Dawn of War IV, searchable by name, which the game itself cannot do. Names link to a player's replays when the site has some.</p>`
+    + `<form class="lfind" action="${h(u("/ladder"))}" method="get" role="search"><input type="search" name="q" value="${h(q)}" placeholder="Find a commander" aria-label="Find a player on the ladder"><button type="submit">Search</button></form></section>`
+    + `<nav class="lcards" aria-label="Ladders">${tabs}</nav>`
+    + `<div class="lbody f-${q ? "all" : ladderFac(cur.board)}">${podium}<h2 class="ltitle">${title}</h2>`
+    + (rows.length ? `<div class="lscroll"><table class="ladder"><thead><tr><th class="lrank">Rank</th>${q ? "<th>Ladder</th>" : ""}<th>Commander</th><th class="num">Rating</th><th class="num">Record</th><th>Win rate</th><th class="num"></th></tr></thead><tbody>${tr}</tbody></table></div>` : '<p class="mute">No commander by that name is on any ladder.</p>')
+    + pages + "</div>";
+  return C.page(q ? `${q} on the Dawn of War IV ladder` : `${boardLabel(cur)} ladder: Dawn of War IV`, body, { wide: true, og });
 }
 
 function patchTitle(x) {
