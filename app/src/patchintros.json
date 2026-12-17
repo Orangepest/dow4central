@@ -1,0 +1,8 @@
+{
+  "7087": [
+    "Patch 1.0.7 makes one change to unit data: a nerf to the Adeptus Mechanicus Sicarian Ruststalkers. No other unit's costs, health, armour or weapons moved, so every other matchup plays the same as on 1.0.6.",
+    "The squad now costs 280 requisition and 30 power, up from 240 and 18. Requisition goes up by a sixth, but power goes up by two thirds, so the bigger effect is on power: openings that rush Ruststalkers get them later, and each squad leaves less power for research and stratagems.",
+    "Their transonic blades also hit softer. Damage per hit drops from 1400 to 1200, about 14 percent less, and armour pierce falls from 6 to 4. Lower pierce means armoured targets take even less than the raw damage cut suggests, so Ruststalkers lose more against armour than against light infantry.",
+    "Replays recorded before this patch do not play back correctly on 1.0.7. Use the patch filter on the replay list to compare Adeptus Mechanicus games from before and after the change."
+  ]
+}

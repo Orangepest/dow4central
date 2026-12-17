@@ -4,6 +4,7 @@ import units from "../public/static/data/units.json";
 import icons from "../public/static/data/icons.json";
 import unitPages from "./unitpages.json";
 import patchNotes from "./patchnotes.json";
+import patchIntros from "./patchintros.json";
 import {
   FACTIONS, TPS, pyRound, clean, h, u, quote, mmss, ago, iso, ymd, dayMonYearTime, verShort, cmpVersion, newestVersion, jsonScript,
   nameKey, display, commanderName, fac, replayTable, renderComment, preview, TIME_RE, setData, expandLite, now, dayMonYear,
@@ -96,6 +97,19 @@ function teamsFirst(map, key, mk) {
 }
 
 let modLatest = { v: null, t: 0 };
+
+let tourMemo = { t: 0, n: 1 };
+
+async function tourCount(db) {
+  if (Date.now() - tourMemo.t < 600000) return tourMemo.n;
+  try {
+    const r = await db.prepare("select count(*) as n from tournaments").first();
+    tourMemo = { t: Date.now(), n: r.n };
+  } catch {
+    tourMemo.t = Date.now();
+  }
+  return tourMemo.n;
+}
 
 async function latestModVersion() {
   if (Date.now() - modLatest.t < 600000) return modLatest.v;
@@ -241,7 +255,8 @@ class Ctx {
         || (href === "/upload" && path === "/guide") || (href === "/downloads" && path === "/mods") || (href === "/tournaments" && path.startsWith("/t/"));
       return `<a href="${h(u(href))}"${cls ? ` class="${cls}"` : ""}${here ? ' aria-current="page"' : ""}>${label}</a>`;
     };
-    const links = [nav("/", "Replays"), nav("/tournaments", "Tournaments"), nav("/stats", "Stats"), ...(LADDER_PUBLIC ? [nav("/ladder", "Ladder")] : []), ...(UNITS_PUBLIC ? [nav("/units", "Units")] : []), nav("/upload", "Upload"), nav("/downloads", "Downloads")]
+    const tours = await tourCount(this.db);
+    const links = [nav("/", "Replays"), ...(tours ? [nav("/tournaments", "Tournaments")] : []), nav("/stats", "Stats"), ...(LADDER_PUBLIC ? [nav("/ladder", "Ladder")] : []), ...(UNITS_PUBLIC ? [nav("/units", "Units")] : []), nav("/upload", "Upload"), nav("/downloads", "Downloads")]
       .concat(s ? [nav("/u/" + s.steam_id, "Profile")] : [])
       .concat(s && s.admin ? [nav("/admin", "Admin")] : [])
       .concat([nav("/corner", `<img src="${h(u("/static/img/logo.jpg"))}" alt="" width="22" height="22"><span class="cn">Bikerush's corner</span>`, "cornerlink")]).join("");
@@ -258,7 +273,7 @@ ${this.ogTags(title, og)}${this.test || noindex || code !== 200 ? '<meta name="r
 ${this.test ? "" : `<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${ADSENSE}" crossorigin="anonymous"></script>`}
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Michroma&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="${u("/static/css/style.css?37")}">
+<link rel="stylesheet" href="${u("/static/css/style.css?38")}">
 </head>
 <body>
 ${await this.modBanner(s)}<header class="top"><div class="bar">
@@ -493,7 +508,7 @@ async function sitemap(C) {
     C.db.prepare("select slug from tournaments"),
   ]);
   const day = (t) => new Date((t || now()) * 1000).toISOString().slice(0, 10);
-  const urls = [["/", day(), "daily"], ["/stats", day(), "daily"], ["/tournaments", null, "weekly"],
+  const urls = [["/", day(), "daily"], ["/stats", day(), "daily"], ...(ts.results.length ? [["/tournaments", null, "weekly"]] : []),
     ["/downloads", null, "weekly"], ["/corner", null, "weekly"], ["/guide", null, "monthly"], ["/upload", null, "monthly"]];
   for (const x of SITEMAP_EXTRA()) urls.push([x, null, "weekly"]);
   for (const t of ts.results) urls.push(["/t/" + t.slug, null, "weekly"]);
@@ -907,6 +922,22 @@ function patchTitle(x) {
   return `Patch ${x.version ? x.version + " " : ""}(build ${x.build})`;
 }
 
+function pctChange(a, b) {
+  const na = String(a || "").match(/-?\d+(?:\.\d+)?/g) || [], nb = String(b || "").match(/-?\d+(?:\.\d+)?/g) || [];
+  if (!na.length || na.length !== nb.length) return "";
+  return na.map((x, i) => {
+    const o = Number(x), n = Number(nb[i]);
+    if (!o || o === n) return "";
+    const d = Math.round(((n - o) / Math.abs(o)) * 100);
+    return `<span>${d > 0 ? "+" : ""}${d}%</span>`;
+  }).filter(Boolean).join(" ");
+}
+
+function patchIntro(x) {
+  const paras = patchIntros[x.build] || [];
+  return paras.length ? `<div class="pintro">${paras.map((t) => `<p>${h(t)}</p>`).join("")}</div>` : "";
+}
+
 function patchBody(x) {
   if (!x.changes.length) return '<p class="mute">No unit stat changes in this patch.</p>';
   return Object.keys(FACTIONS).map((f) => {
@@ -915,22 +946,22 @@ function patchBody(x) {
     const tr = rows.map((c) => {
       const pg = unitPages.units.find((y) => y.id === c.id);
       const name = pg && UNITS_PUBLIC ? `<a class="ulink" href="${h(u(`/units/${f}/${pg.slug}`))}">${icon(c.id)}${h(c.name)}</a>` : `${icon(c.id)}${h(c.name)}`;
-      return `<tr><td>${name}</td><td>${h(c.field)}</td><td class="mute">${h(c.old)}</td><td>${c.old && c.new ? "→ " : ""}<b>${h(c.new)}</b></td></tr>`;
+      return `<tr><td>${name}</td><td>${h(c.field)}</td><td class="mute">${h(c.old)}</td><td>${c.old && c.new ? "→ " : ""}<b>${h(c.new)}</b></td><td class="num">${pctChange(c.old, c.new)}</td></tr>`;
     }).join("");
-    return `<section class="ufac"><h2>${fac(f)}${h(FACTIONS[f])}</h2><table class="utable"><thead><tr><th>Unit</th><th>What</th><th>Before</th><th>After</th></tr></thead><tbody>${tr}</tbody></table></section>`;
+    return `<section class="ufac"><h2>${fac(f)}${h(FACTIONS[f])}</h2><table class="utable"><thead><tr><th>Unit</th><th>What</th><th>Before</th><th>After</th><th class="num">Change</th></tr></thead><tbody>${tr}</tbody></table></section>`;
   }).join("");
 }
 
 function patchesIndex(C) {
-  const list = patchNotes.map((x) => `<li><a href="${h(u("/patches/" + x.build))}">${h(patchTitle(x))}</a>${x.date ? ` <span class="mute">${h(x.date)}</span>` : ""} <span class="mute">· ${x.changes.length} change${x.changes.length === 1 ? "" : "s"}</span></li>`).join("");
-  const body = `<div class="head"><h1>Patch changes</h1><p class="lede">Unit changes in each Dawn of War IV patch, in numbers: costs, health, armour and weapons, read from the game files before and after the update. The newest patch is first.</p></div><ul class="plist">${list}</ul>`;
+  const list = patchNotes.map((x) => `<li><a href="${h(u("/patches/" + x.build))}">${h(patchTitle(x))}</a>${x.date ? ` <span class="mute">${h(x.date)}</span>` : ""} <span class="mute">· ${x.changes.length} change${x.changes.length === 1 ? "" : "s"}</span>${(patchIntros[x.build] || [])[0] ? `<p class="psum">${h(patchIntros[x.build][0])}</p>` : ""}</li>`).join("");
+  const body = `<div class="head"><h1>Patch changes</h1><p class="lede">Unit changes in each Dawn of War IV patch, in numbers: costs, health, armour and weapons, read from the game files before and after the update. The newest patch is first.</p></div><ul class="plist">${list}</ul><p class="mute small">Only unit statistics are compared here: costs, health, armour, speed and weapons. Map, balance-of-power and interface changes from the official notes are not listed.</p>`;
   return C.page("Dawn of War IV patch changes in numbers", body, { og: { title: "Dawn of War IV patch changes", description: "Every unit change in each Dawn of War IV patch: costs, health, armour and weapon damage before and after." } });
 }
 
 function patchPage(C, build) {
   const x = patchNotes.find((y) => y.build === build);
   if (!x) return C.notFound("Patch not found");
-  const body = `<p class="crumbs"><a href="${h(u("/patches"))}">Patches</a></p><div class="head"><h1>${h(patchTitle(x))}</h1><p class="lede">${x.date ? `Released ${h(x.date)}. ` : ""}${x.changes.length} unit change${x.changes.length === 1 ? "" : "s"}. ${h(x.note || "Read from the game files before and after the update.")}</p></div>${patchBody(x)}`;
+  const body = `<p class="crumbs"><a href="${h(u("/patches"))}">Patches</a></p><div class="head"><h1>${h(patchTitle(x))}</h1><p class="lede">${x.date ? `Released ${h(x.date)}. ` : ""}${x.changes.length} unit change${x.changes.length === 1 ? "" : "s"}. ${h(x.note || "Read from the game files before and after the update.")}</p></div>${patchIntro(x)}${patchBody(x)}`;
   const facs = [...new Set(x.changes.map((c) => FACTIONS[c.faction]))].join(", ");
   return C.page(`${patchTitle(x)}: unit changes`, body, { wide: true, og: { title: `Dawn of War IV ${patchTitle(x)}: what changed`, description: `${x.changes.length} unit changes${facs ? ` for ${facs}` : ""}, with the numbers before and after.` } });
 }
@@ -1593,7 +1624,7 @@ async function tournamentsPage(C) {
   const body = `<div class="head band a-tour">${bandArt()}<h1>Tournaments</h1><p class="lede">Replays from community tournaments, grouped by event and round. Players can tag their own uploads while a tournament is open.</p></div>`
     + `<div class="discord"><div><b>Dawn of War IV Tournament Hub</b><p>Brackets, sign-ups, casts and results are organised on Discord.</p></div><a class="btn" href="${DISCORD}">Join the Discord</a></div>`
     + list + admin;
-  return C.page("Tournaments, DoW4 Central", body, { og: { title: "DoW4 tournaments", description: "Dawn of War IV tournament replays, grouped by event and round." } });
+  return C.page("Tournaments, DoW4 Central", body, { noindex: !rows.length, og: { title: "DoW4 tournaments", description: "Dawn of War IV tournament replays, grouped by event and round." } });
 }
 
 async function tournamentPage(C, slug) {
@@ -2322,7 +2353,7 @@ async function handleGet(C) {
   let m;
   if ((m = /^\/r\/([A-Za-z0-9]{6,16})$/.exec(p))) return replay(C, m[1]);
   if ((m = /^\/r\/([A-Za-z0-9]{6,16})\/download$/.exec(p))) return download(C, m[1]);
-  if ((m = /^\/p\/([^/]{1,120})$/.exec(p))) {
+  if ((m = /^\/p\/(.{1,160})$/.exec(p))) {
     let key;
     try {
       key = decodeURIComponent(m[1]);
@@ -2446,7 +2477,7 @@ async function handlePost(C) {
       .bind(clean(f.title, 100), bal, f.spectator === "1" ? 1 : 0, tid, tid ? clean(f.round, 40) : null, rid).run();
     return C.redirect(u("/r/" + rid));
   }
-  if ((m = /^\/p\/([^/]{1,120})\/(claim|unclaim)$/.exec(p))) {
+  if ((m = /^\/p\/(.{1,160})\/(claim|unclaim)$/.exec(p))) {
     let key;
     try {
       key = decodeURIComponent(m[1]);
