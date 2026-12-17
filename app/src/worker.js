@@ -258,7 +258,7 @@ ${this.ogTags(title, og)}${this.test || noindex || code !== 200 ? '<meta name="r
 ${this.test ? "" : `<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${ADSENSE}" crossorigin="anonymous"></script>`}
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Michroma&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="${u("/static/css/style.css?35")}">
+<link rel="stylesheet" href="${u("/static/css/style.css?36")}">
 </head>
 <body>
 ${await this.modBanner(s)}<header class="top"><div class="bar">
@@ -272,7 +272,7 @@ ${this.test ? '<div class="testbar">Preview of the new site. Data here is a copy
 ${body}
 </main>
 <footer class="foot"><div><span>Replays play back in game with <a href="${h(u("/downloads"))}">Dow4Replays or Dow4Observer</a>, on the patch they were recorded on. <a href="${DISCORD}">Discord: Dawn of War IV Tournament Hub</a></span><span>Fan site. Not affiliated with Games Workshop, King Art or Deep Silver. <a href="${h(u("/about"))}">About</a> · <a href="${h(u("/privacy"))}">Privacy</a></span></div></footer>
-${script}<script type="module" src="${u("/static/js/client.js?22")}"></script>
+${script}<script type="module" src="${u("/static/js/client.js?23")}"></script>
 </body>
 </html>`;
     return this.send(code, doc);
@@ -1119,7 +1119,7 @@ async function replay(C, rid) {
   if (tour) facts.splice(1, 0, ["Tournament", `<a href="${h(u("/t/" + tour.slug))}">${h(tour.name)}</a>${r.t_round ? `<span class="sub">${h(r.t_round)}</span>` : ""}`]);
   const up = r.uploader_name || (r.source !== "upload" ? "Ranked match import" : "Unknown");
   facts.push(["Uploaded", `${h(up)}<span class="sub">${h(ago(r.uploaded))}</span>`]);
-  const dl = `<a class="btn" href="${h(u(`/r/${rid}/download`))}">Download replay</a><span class="dlmeta">${f1(r.size / 1048576)} MB, ${r.downloads} download${r.downloads === 1 ? "" : "s"}</span>`;
+  const dl = `<a class="btn" href="${h(u(`/r/${rid}/download`))}">Download replay</a><span class="dlmeta">${f1(r.size / 1048576)} MB, ${r.downloads} download${r.downloads === 1 ? "" : "s"}</span><a class="loglink" href="#logs">${logs.length ? `Player logs (${logs.length}) · attach yours` : "Attach your Player.log"}</a>`;
   const owner = s && (s.steam_id === r.uploader_id || s.admin);
   let tools = "";
   if (owner) {

@@ -952,3 +952,4 @@ table.ladder{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nu
 .repitem .text{margin:8px 0;white-space:normal}
 .repitem.handled{opacity:.6}
 .loglist button.link,.loglist button.link:hover{background:none;border:0;padding:0;color:var(--mute);font-weight:400;text-decoration:underline}
+.loglink{display:block;margin-top:6px;font-size:14px;color:var(--mute)}
