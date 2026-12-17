@@ -63,6 +63,22 @@
         "field": "Armour of Contempt",
         "old": "none",
         "new": "gained on kills and veterancy"
+      },
+      {
+        "id": "unit_spm_phoboscptuniq_default",
+        "name": "Captain (Cyrus)",
+        "faction": "spm",
+        "field": "Instigator Bolt Rifle range",
+        "old": "",
+        "new": "Reduced, now 60"
+      },
+      {
+        "id": "unit_spm_phoboscptuniq_default",
+        "name": "Captain (Cyrus)",
+        "faction": "spm",
+        "field": "Combi-Plasma ability cooldown",
+        "old": "",
+        "new": "Increased"
       }
     ],
     "unlisted": [
