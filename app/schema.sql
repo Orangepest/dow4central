@@ -56,8 +56,6 @@ create table if not exists ladder_boards(board text primary key, season text, ki
 create table if not exists ladder(board text, user_id text, season text, rank integer, name text, name_key text, steam_id text, rating real, won integer, lost integer, pct integer, primary key(board, user_id));
 create index if not exists ladder_name on ladder(name_key);
 create index if not exists ladder_rank on ladder(board, rank);
-create table if not exists replay_logs(id integer primary key autoincrement, replay_id text, steam_id text, note text, size integer, stored integer, created real);
-create index if not exists rl_replay on replay_logs(replay_id);
 create table if not exists reports(id integer primary key autoincrement, reporter_id text, replay_id text, name_key text, name text, reason text, body text, created real, status text default 'open', handled_by text, handled_at real);
 create index if not exists rep_status on reports(status, created);
 create unique index if not exists rep_once on reports(reporter_id, replay_id, name_key);

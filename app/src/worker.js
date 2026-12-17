@@ -258,7 +258,7 @@ ${this.ogTags(title, og)}${this.test || noindex || code !== 200 ? '<meta name="r
 ${this.test ? "" : `<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${ADSENSE}" crossorigin="anonymous"></script>`}
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Michroma&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="${u("/static/css/style.css?36")}">
+<link rel="stylesheet" href="${u("/static/css/style.css?37")}">
 </head>
 <body>
 ${await this.modBanner(s)}<header class="top"><div class="bar">
@@ -272,7 +272,7 @@ ${this.test ? '<div class="testbar">Preview of the new site. Data here is a copy
 ${body}
 </main>
 <footer class="foot"><div><span>Replays play back in game with <a href="${h(u("/downloads"))}">Dow4Replays or Dow4Observer</a>, on the patch they were recorded on. <a href="${DISCORD}">Discord: Dawn of War IV Tournament Hub</a></span><span>Fan site. Not affiliated with Games Workshop, King Art or Deep Silver. <a href="${h(u("/about"))}">About</a> · <a href="${h(u("/privacy"))}">Privacy</a></span></div></footer>
-${script}<script type="module" src="${u("/static/js/client.js?23")}"></script>
+${script}<script type="module" src="${u("/static/js/client.js?24")}"></script>
 </body>
 </html>`;
     return this.send(code, doc);
@@ -1075,15 +1075,14 @@ async function replay(C, rid) {
   const meta = expandLite(JSON.parse(r.lite));
   const s = await C.session();
   const db = C.db;
-  const [nv, ladderR, commentsR, reviewR, askR, logsR] = await Promise.all([
+  const [nv, ladderR, commentsR, reviewR, askR] = await Promise.all([
     newest(db),
     r.match_id ? db.prepare("select * from match_players where match_id=? order by slot").bind(r.match_id).all() : { results: [] },
     db.prepare("select c.*, u.name, u.avatar from comments c join users u on u.steam_id=c.steam_id where c.replay_id=? order by c.created").bind(rid).all(),
     db.prepare("select * from reviews where replay_id=?").bind(rid).first(),
     db.prepare("select q.*, u.name from review_requests q left join users u on u.steam_id=q.steam_id where q.replay_id=?").bind(rid).first(),
-    db.prepare("select l.*, u.name from replay_logs l left join users u on u.steam_id=l.steam_id where l.replay_id=? order by l.created").bind(rid).all(),
   ]);
-  const ladder = ladderR.results, comments = commentsR.results, logs = logsR.results;
+  const ladder = ladderR.results, comments = commentsR.results;
   const tour = r.tournament_id ? await db.prepare("select id, name, slug from tournaments where id=?").bind(r.tournament_id).first() : null;
   const players = meta.players;
   for (const p of players) p.won = r.winner_team === null ? null : p.team === r.winner_team;
@@ -1119,7 +1118,7 @@ async function replay(C, rid) {
   if (tour) facts.splice(1, 0, ["Tournament", `<a href="${h(u("/t/" + tour.slug))}">${h(tour.name)}</a>${r.t_round ? `<span class="sub">${h(r.t_round)}</span>` : ""}`]);
   const up = r.uploader_name || (r.source !== "upload" ? "Ranked match import" : "Unknown");
   facts.push(["Uploaded", `${h(up)}<span class="sub">${h(ago(r.uploaded))}</span>`]);
-  const dl = `<a class="btn" href="${h(u(`/r/${rid}/download`))}">Download replay</a><span class="dlmeta">${f1(r.size / 1048576)} MB, ${r.downloads} download${r.downloads === 1 ? "" : "s"}</span><a class="loglink" href="#logs">${logs.length ? `Player logs (${logs.length}) · attach yours` : "Attach your Player.log"}</a>`;
+  const dl = `<a class="btn" href="${h(u(`/r/${rid}/download`))}">Download replay</a><span class="dlmeta">${f1(r.size / 1048576)} MB, ${r.downloads} download${r.downloads === 1 ? "" : "s"}</span>`;
   const owner = s && (s.steam_id === r.uploader_id || s.admin);
   let tools = "";
   if (owner) {
@@ -1201,7 +1200,7 @@ async function replay(C, rid) {
     + `<div class="tabbar" role="tablist">${tabDefs.map(([k, l], i) => `<button type="button" role="tab" data-tab="${k}" aria-selected="${i === 0}">${l}</button>`).join("")}</div>`
     + tabDefs.map(([k], i) => `<div class="tabpane loading" role="tabpanel" data-pane="${k}"${i ? " hidden" : ""}><p class="mute">Loading…</p></div>`).join("") + "</section>";
   const more = await relatedHtml(C, r, players, nv);
-  const body = `${head}<div class="matchgrid"><div class="main">${tape}${board}</div><dl class="facts">${factrows}</dl></div>${takeHtml(r, reviewR, askR, s, meta.duration)}${roster}${adUnit(C)}${bo}${live}${adUnit(C)}${more}${commentsHtml(C, r, comments, s, meta.duration)}<div class="aftertalk">${logsHtml(C, r, logs, s)}${reportHtml(C, s, players, rid)}</div>`;
+  const body = `${head}<div class="matchgrid"><div class="main">${tape}${board}</div><dl class="facts">${factrows}</dl></div>${takeHtml(r, reviewR, askR, s, meta.duration)}${roster}${adUnit(C)}${bo}${live}${adUnit(C)}${more}${commentsHtml(C, r, comments, s, meta.duration)}<div class="aftertalk">${reportHtml(C, s, players, rid)}</div>`;
   const vs = players.map((p) => `${p.name} (${FACTIONS[p.faction] || "?"})`).join(" vs ");
   const desc = `${vs || "Replay"} on ${r.map}, ${mmss(r.duration)}, patch ${verShort(r.version)}. Build orders, army chart${meta.killlog ? ", trades" : ""} and discussion.`;
   const names = players.map((p) => p.name).join(" vs ") || "replay";
@@ -1972,38 +1971,10 @@ async function deleteReplay(C, rid) {
     C.db.prepare("update matches set replay_id=null where replay_id=?").bind(rid),
     C.db.prepare("delete from replays where id=?").bind(rid),
   ]);
-  const logs = (await C.db.prepare("select id from replay_logs where replay_id=?").bind(rid).all()).results;
-  await C.db.prepare("delete from replay_logs where replay_id=?").bind(rid).run();
-  await Promise.all([C.env.FILES.delete("file:" + rid), C.env.FILES.delete("meta:" + rid), ...logs.map((l) => C.env.FILES.delete("log:" + l.id))]);
+  await Promise.all([C.env.FILES.delete("file:" + rid), C.env.FILES.delete("meta:" + rid)]);
 }
 
-const LOG_MAX = 20 * 1024 * 1024;
-const LOG_RAW_MAX = 200 * 1024 * 1024;
 const REPORT_REASONS = [["cheat", "Cheating (hacks, map hack, modified game)"], ["exploit", "Abusing a bug or exploit"], ["other", "Something else"]];
-
-function canSeeLog(s, l) {
-  return !!(s && (s.admin || s.steam_id === l.steam_id));
-}
-
-function logsHtml(C, r, logs, s) {
-  const rid = r.id;
-  const rows = logs.map((l) => {
-    const mine = canSeeLog(s, l);
-    const name = `${h(l.name || "Someone")}'s Player.log`;
-    const del = mine ? `<form method="post" action="${h(u(`/r/${rid}/log/${l.id}/delete`))}" data-confirm="Delete this log?"><input type="hidden" name="csrf" value="${h(s.csrf)}"><button type="submit" class="link">Delete</button></form>` : "";
-    return `<li>${mine ? `<a href="${h(u(`/r/${rid}/log/${l.id}`))}">${name}</a>` : name}<span class="mute small">${f1(l.size / 1048576)} MB, ${h(ago(l.created))}</span>${del}${l.note ? `<span class="lnote">${h(l.note)}</span>` : ""}</li>`;
-  }).join("");
-  const where = '<code>%USERPROFILE%\\AppData\\LocalLow\\KingArt GmbH\\DawnOfWar4\\Player.log</code>';
-  const form = s
-    ? `<form class="logup stack" method="post" enctype="multipart/form-data" action="${h(u(`/r/${rid}/log`))}"><input type="hidden" name="csrf" value="${h(s.csrf)}">`
-      + `<label>Player.log<input type="file" name="file" accept=".log,.txt,text/plain" required></label>`
-      + `<label>Note, optional<input name="note" maxlength="200" placeholder="Desynced at 14:20, I was the Necron player"></label>`
-      + `<div class="row"><button type="submit">Attach log</button><span class="mute small logstat" aria-live="polite"></span></div></form>`
-      + `<p class="mute small">Find it at ${where} (paste that into Win+R). The game overwrites it on the next launch, so grab it before you start another match; the match before that is in <code>Player-prev.log</code>. Logs can include your Windows user name, so only you and the site admins can open the logs you attach.</p>`
-    : `<p class="signin"><a href="${h(u("/login?next=" + quote(u("/r/" + rid + "#logs"))))}">Sign in with Steam</a> to attach your Player.log.</p>`;
-  return `<details class="logs" id="logs"${logs.length || C.q("log") ? " open" : ""}><summary>Game logs <span class="n">${logs.length}</span></summary>`
-    + `${logs.length ? `<ul class="loglist">${rows}</ul>` : ""}${C.q("log") === "1" ? '<p class="okmsg">Log attached.</p>' : ""}${form}</details>`;
-}
 
 function reportFormHtml(C, s, players, rid, fixedKey) {
   if (!s) return `<p class="signin"><a href="${h(u("/login?next=" + quote(C.path + "#report")))}">Sign in with Steam</a> to report a player.</p>`;
@@ -2015,76 +1986,11 @@ function reportFormHtml(C, s, players, rid, fixedKey) {
   return `<form class="stack" method="post" action="${h(u("/report"))}"><input type="hidden" name="csrf" value="${h(s.csrf)}">${who}${replayField}`
     + `<label>Reason<select name="reason">${REPORT_REASONS.map(([k, l]) => `<option value="${k}">${h(l)}</option>`).join("")}</select></label>`
     + `<label>What happened<textarea name="body" rows="4" maxlength="3000" required minlength="10" placeholder="What you saw and when, like 12:40 units moving through the fog"></textarea></label>`
-    + `<button type="submit">Send report</button><span class="mute small">Only the site admins see reports.${rid ? " Attaching your Player.log above helps." : ""}</span></form>`;
+    + `<button type="submit">Send report</button><span class="mute small">Only the site admins see reports.</span></form>`;
 }
 
 function reportHtml(C, s, players, rid) {
   return `<details class="report" id="report"${C.q("reported") ? " open" : ""}><summary>Report a player</summary>${reportFormHtml(C, s, players, rid, null)}</details>`;
-}
-
-async function attachLog(C, rid) {
-  const s = await C.session();
-  const n = Number(C.req.headers.get("Content-Length") || 0);
-  if (n > LOG_MAX + 1024 * 1024) return C.text(413, `That log is bigger than ${LOG_MAX / 1048576} MB. Zip it and post it in Discord instead.`);
-  let form;
-  try {
-    form = await C.req.formData();
-  } catch {
-    return C.text(400, "Bad upload.");
-  }
-  if (!s || !safeEq(String(form.get("csrf") || ""), s.csrf)) return C.text(403, "Sign in again, the form expired.");
-  const file = form.get("file");
-  if (!file || typeof file === "string" || file.size <= 0) return C.text(400, "Choose your Player.log first.");
-  if (file.size > LOG_MAX) return C.text(413, `That log is bigger than ${LOG_MAX / 1048576} MB.`);
-  const packed = form.get("gz") === "1";
-  const raw = packed ? Number(form.get("rawsize")) : file.size;
-  if (!Number.isInteger(raw) || raw <= 0 || raw > LOG_RAW_MAX) return C.text(400, "Bad upload.");
-  if (!(await C.db.prepare("select 1 as x from replays where id=?").bind(rid).first())) return C.notFound("Replay not found");
-  const mine = await C.db.prepare("select count(*) as n from replay_logs where replay_id=? and steam_id=?").bind(rid, s.steam_id).first();
-  if (mine.n >= 3) return C.text(429, "You already attached 3 logs to this replay. Delete one first.");
-  if (!(await C.rate("log", s.steam_id, 20, 86400))) return C.text(429, "Too many logs today. Try again tomorrow.");
-  const head = new Uint8Array(await file.slice(0, 2).arrayBuffer());
-  let peek;
-  if (packed) {
-    if (head[0] !== 0x1f || head[1] !== 0x8b) return C.text(400, "Bad upload (not gzip).");
-    const rd = file.stream().pipeThrough(new DecompressionStream("gzip")).getReader();
-    try {
-      const { value } = await rd.read();
-      peek = value || new Uint8Array();
-    } catch {
-      return C.text(400, "Bad upload (broken gzip).");
-    }
-    rd.cancel().catch(() => null);
-  } else peek = new Uint8Array(await file.slice(0, 4096).arrayBuffer());
-  if (peek.subarray(0, 4096).includes(0)) return C.text(400, "That is not a text log. Pick Player.log.");
-  const res = await C.db.prepare("insert into replay_logs(replay_id, steam_id, note, size, stored, created) values(?,?,?,?,?,?)")
-    .bind(rid, s.steam_id, clean(String(form.get("note") || ""), 200) || null, raw, file.size, now()).run();
-  const id = res.meta.last_row_id;
-  try {
-    await C.env.FILES.put("log:" + id, file.stream(), packed ? { metadata: { z: 1 } } : {});
-  } catch (e) {
-    await C.db.prepare("delete from replay_logs where id=?").bind(id).run();
-    throw e;
-  }
-  return C.redirect(u(`/r/${rid}?log=1#logs`));
-}
-
-async function downloadLog(C, rid, id) {
-  const l = await C.db.prepare("select * from replay_logs where id=? and replay_id=?").bind(id, rid).first();
-  if (!l) return C.notFound("Log not found");
-  const s = await C.session();
-  if (!canSeeLog(s, l)) return C.text(403, "Only the person who attached this log and the site admins can open it.");
-  const res = await C.serveKv("log:" + id, "text/plain; charset=utf-8", { "Content-Disposition": `attachment; filename="Player_${rid}_${id}.log"`, "Cache-Control": "private, no-store" });
-  return res || C.notFound("Log file missing");
-}
-
-async function deleteLog(C, s, rid, id) {
-  const l = await C.db.prepare("select * from replay_logs where id=? and replay_id=?").bind(id, rid).first();
-  if (!l) return C.notFound("Log not found");
-  if (l.steam_id !== s.steam_id && !s.admin) return C.text(403, "not your log");
-  await C.db.prepare("delete from replay_logs where id=?").bind(id).run();
-  await C.env.FILES.delete("log:" + id);
-  return C.redirect(u(`/r/${rid}#logs`));
 }
 
 async function report(C, s, f) {
@@ -2416,7 +2322,6 @@ async function handleGet(C) {
   let m;
   if ((m = /^\/r\/([A-Za-z0-9]{6,16})$/.exec(p))) return replay(C, m[1]);
   if ((m = /^\/r\/([A-Za-z0-9]{6,16})\/download$/.exec(p))) return download(C, m[1]);
-  if ((m = /^\/r\/([A-Za-z0-9]{6,16})\/log\/(\d+)$/.exec(p))) return downloadLog(C, m[1], Number(m[2]));
   if ((m = /^\/p\/([^/]{1,120})$/.exec(p))) {
     let key;
     try {
@@ -2467,8 +2372,6 @@ async function handlePost(C) {
   if (p === "/api/mod/start") return apiModStart(C);
   if (p === "/api/mod/poll") return apiModPoll(C);
   if (p === "/corner/inquiry") return inquiry(C);
-  let lm;
-  if ((lm = /^\/r\/([A-Za-z0-9]{6,16})\/log$/.exec(p))) return attachLog(C, lm[1]);
   const s = await C.session();
   const f = await C.form();
   if (f === null) return C.text(413, "form too large");
@@ -2482,7 +2385,6 @@ async function handlePost(C) {
   if (p === "/tournaments/new") return saveTournament(C, s, f, null);
   if ((m = /^\/t\/([a-z0-9-]{1,60})\/edit$/.exec(p))) return saveTournament(C, s, f, m[1]);
   if ((m = /^\/r\/([A-Za-z0-9]{6,16})\/comment$/.exec(p))) return comment(C, m[1], s, f);
-  if ((m = /^\/r\/([A-Za-z0-9]{6,16})\/log\/(\d+)\/delete$/.exec(p))) return deleteLog(C, s, m[1], Number(m[2]));
   if (p === "/report") return report(C, s, f);
   if ((m = /^\/admin\/reports\/(\d+)\/(done|open)$/.exec(p))) {
     if (!s.admin) return C.text(403, "Admins only.");
@@ -2589,7 +2491,7 @@ export default {
 };
 
 const ADM_TABLES = ["users", "replays", "replay_players", "comments", "matches", "match_players", "player_claims", "reviews",
-  "review_requests", "inquiries", "tournaments", "mod_keys", "mod_links", "sessions", "admins", "hits", "reports", "replay_logs"];
+  "review_requests", "inquiries", "tournaments", "mod_keys", "mod_links", "sessions", "admins", "hits", "reports"];
 const ADM_SECRET = /^(token_hash|api_token_hash|csrf|hash|poll|sid|code)$/;
 const ADM_TIME = /^(created|last_login|uploaded|played|expires|edited|updated|started|ended|imported|last_used|starts|ends|t)$/;
 const ADM_PAGE = 50;
@@ -2671,7 +2573,7 @@ async function admOverview(C) {
 
 async function admReports(C, s) {
   const all = C.q("all") === "1";
-  const rows = (await C.db.prepare("select r.*, u.name as reporter, hb.name as handler, (select count(*) from replay_logs l where l.replay_id=r.replay_id) as logs, "
+  const rows = (await C.db.prepare("select r.*, u.name as reporter, hb.name as handler, "
     + "(select count(*) from reports x where x.name_key=r.name_key) as total from reports r left join users u on u.steam_id=r.reporter_id left join users hb on hb.steam_id=r.handled_by "
     + `${all ? "" : "where r.status='open' "}order by r.status='open' desc, r.created desc limit 200`).all()).results;
   const why = Object.fromEntries(REPORT_REASONS);
@@ -2680,7 +2582,7 @@ async function admReports(C, s) {
     return `<article class="repitem${r.status === "open" ? "" : " handled"}"><header><a href="${h(u("/p/" + quote(r.name_key)))}"><b>${h(r.name)}</b></a>`
       + `<span class="tag">${h(why[r.reason] || r.reason)}</span>${r.total > 1 ? `<span class="tag warn">${r.total} reports</span>` : ""}`
       + `<span class="mute small">by <a href="${h(u("/u/" + r.reporter_id))}">${h(r.reporter || r.reporter_id)}</a>, ${h(ago(r.created))}</span></header>`
-      + `<div class="text">${h(r.body).replace(/\n/g, "<br>")}</div><p class="small">${r.replay_id ? `<a href="${h(u("/r/" + r.replay_id))}">Open the replay</a>${r.logs ? ` · <a href="${h(u("/r/" + r.replay_id + "#logs"))}">${r.logs} log${r.logs === 1 ? "" : "s"} attached</a>` : " · no logs"}` : '<span class="mute">No replay given</span>'}`
+      + `<div class="text">${h(r.body).replace(/\n/g, "<br>")}</div><p class="small">${r.replay_id ? `<a href="${h(u("/r/" + r.replay_id))}">Open the replay</a>` : '<span class="mute">No replay given</span>'}`
       + `${r.status !== "open" ? ` · <span class="mute">handled by ${h(r.handler || "?")} ${h(ago(r.handled_at))}</span>` : ""}</p>`
       + `<form method="post" action="${h(u(`/admin/reports/${r.id}/${act[0]}${all ? "?all=1" : ""}`))}"><input type="hidden" name="csrf" value="${h(s.csrf)}"><button type="submit" class="small">${act[1]}</button></form></article>`;
   }).join("");

@@ -219,12 +219,11 @@ if (prof) {
   const ts = $("#tradesec");
   if (ts) trades(ts);
   if ($(".uploader")) import("./upload.js?2");
-  if ($("form.logup")) import("./logs.js?1");
 }
 
 function openHash() {
   const id = location.hash.slice(1);
-  if (!/^(logs|report)$/.test(id)) return;
+  if (!/^report$/.test(id)) return;
   const d = document.getElementById(id);
   if (d) d.open = true;
 }
