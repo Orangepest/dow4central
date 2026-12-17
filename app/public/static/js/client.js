@@ -219,4 +219,5 @@ if (prof) {
   const ts = $("#tradesec");
   if (ts) trades(ts);
   if ($(".uploader")) import("./upload.js?2");
+  if ($("form.logup")) import("./logs.js?1");
 }
