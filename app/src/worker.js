@@ -946,7 +946,7 @@ function patchBody(x) {
     const tr = rows.map((c) => {
       const pg = unitPages.units.find((y) => y.id === c.id);
       const name = pg && UNITS_PUBLIC ? `<a class="ulink" href="${h(u(`/units/${f}/${pg.slug}`))}">${icon(c.id)}${h(c.name)}</a>` : `${icon(c.id)}${h(c.name)}`;
-      return `<tr><td>${name}</td><td>${h(c.field)}</td><td class="mute">${h(c.old)}</td><td>${c.old && c.new ? "→ " : ""}<b>${h(c.new)}</b></td><td class="num">${pctChange(c.old, c.new)}</td></tr>`;
+      return `<tr><td>${name}</td><td>${h(c.field)}${c.unlisted ? '<span class="tag">Not in patch notes</span>' : ""}</td><td class="mute">${h(c.old)}</td><td>${c.old && c.new ? "→ " : ""}<b>${h(c.new)}</b></td><td class="num">${pctChange(c.old, c.new)}</td></tr>`;
     }).join("");
     return `<section class="ufac"><h2>${fac(f)}${h(FACTIONS[f])}</h2><table class="utable"><thead><tr><th>Unit</th><th>What</th><th>Before</th><th>After</th><th class="num">Change</th></tr></thead><tbody>${tr}</tbody></table></section>`;
   }).join("");
@@ -961,7 +961,8 @@ function patchesIndex(C) {
 function patchPage(C, build) {
   const x = patchNotes.find((y) => y.build === build);
   if (!x) return C.notFound("Patch not found");
-  const body = `<p class="crumbs"><a href="${h(u("/patches"))}">Patches</a></p><div class="head"><h1>${h(patchTitle(x))}</h1><p class="lede">${x.date ? `Released ${h(x.date)}. ` : ""}${x.changes.length} unit change${x.changes.length === 1 ? "" : "s"}. ${h(x.note || "Read from the game files before and after the update.")}</p></div>${patchIntro(x)}${patchBody(x)}`;
+  const unl = x.changes.filter((c) => c.unlisted).length;
+  const body = `<p class="crumbs"><a href="${h(u("/patches"))}">Patches</a></p><div class="head"><h1>${h(patchTitle(x))}</h1><p class="lede">${x.date ? `Released ${h(x.date)}. ` : ""}${x.changes.length} unit change${x.changes.length === 1 ? "" : "s"}${unl ? `, ${unl} of them not in the official patch notes` : ""}. ${h(x.note || "Read from the game files before and after the update.")}</p></div>${patchIntro(x)}${patchBody(x)}`;
   const facs = [...new Set(x.changes.map((c) => FACTIONS[c.faction]))].join(", ");
   return C.page(`${patchTitle(x)}: unit changes`, body, { wide: true, og: { title: `Dawn of War IV ${patchTitle(x)}: what changed`, description: `${x.changes.length} unit changes${facs ? ` for ${facs}` : ""}, with the numbers before and after.` } });
 }

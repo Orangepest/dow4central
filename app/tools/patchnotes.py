@@ -50,6 +50,8 @@ for i, s in enumerate(loaded):
     m = {**meta.get(tag, {}), **manual.get(tag, {})}
     hide = {(x[0], x[1]) for x in m.get('hide', [])}
     changes = [c for c in (diff(loaded[i - 1], s) if i else []) if (c['id'], c['field']) not in hide] + list(m.get('changes', []))
+    unl = {(x[0], x[1]) for x in m.get('unlisted', [])}
+    changes = [{**c, 'unlisted': True} if (c['id'], c['field']) in unl else c for c in changes]
     patches.append({'build': tag, 'version': m.get('version', ''), 'date': m.get('date', ''), 'note': m.get('note', ''), 'changes': changes})
 patches.reverse()
 json.dump(patches, open(os.path.join(APP, 'src', 'patchnotes.json'), 'w'), separators=(',', ':'))

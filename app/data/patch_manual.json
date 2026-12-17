@@ -64,6 +64,28 @@
         "old": "none",
         "new": "gained on kills and veterancy"
       }
+    ],
+    "unlisted": [
+      [
+        "unit_ork_deffkopta_rokkit_default",
+        "Cost"
+      ],
+      [
+        "unit_ork_gunwagon_kannon_default",
+        "Cost"
+      ],
+      [
+        "unit_ork_meganob_kustomshoota_default",
+        "Cost"
+      ],
+      [
+        "unit_ork_meganob_kustomshoota_default",
+        "Armour"
+      ],
+      [
+        "unit_ork_deffdread_bigshoota_default",
+        "Big shoota armour pierce"
+      ]
     ]
   }
 }
