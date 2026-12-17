@@ -2303,6 +2303,13 @@ async function storeReplay(C, s, source) {
         Number.isInteger(winner) ? winner : null, liteOut, lite.stream, kcover, tid, tid ? clean(C.q("round"), 40) : null, fp),
     ...playerStmts(db, rid, lite),
   ]);
+  const first = await db.prepare("select id from replays where (stream=?" + (fp ? " or fp=?" : "") + ") order by uploaded, id limit 1").bind(...(fp ? [lite.stream, fp] : [lite.stream])).first();
+  if (first && first.id !== rid) {
+    await deleteReplay(C, rid);
+    await linkSlot(db, first.id, meSlot, s.steam_id);
+    await fillWinner(first.id);
+    return C.send(409, { error: "this match is already on the site", id: first.id, url: url(first.id), duplicate: true });
+  }
   await linkSlot(db, rid, meSlot, s.steam_id);
   return C.send(201, { id: rid, updated: false, url: url(rid), ...out });
 }
