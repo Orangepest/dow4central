@@ -95,6 +95,25 @@ function teamsFirst(map, key, mk) {
   return map.get(key);
 }
 
+let modLatest = { v: null, t: 0 };
+
+async function latestModVersion() {
+  if (Date.now() - modLatest.t < 600000) return modLatest.v;
+  modLatest.t = Date.now();
+  try {
+    const r = await fetch("https://lunarmerlin.net/dow4/pkg/manifest.txt", { cf: { cacheTtl: 600, cacheEverything: true }, signal: AbortSignal.timeout(3000) });
+    const m = /^replays\|(\d+\.\d+\.\d+)\|/m.exec(await r.text());
+    if (m) modLatest.v = m[1];
+  } catch {}
+  return modLatest.v;
+}
+
+function semverCmp(a, b) {
+  const x = a.split(".").map(Number), y = b.split(".").map(Number);
+  for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0);
+  return 0;
+}
+
 class Ctx {
   constructor(req, env) {
     this.req = req;
@@ -138,7 +157,7 @@ class Ctx {
     const tok = this.cookies()[COOKIE];
     if (tok) {
       const r = await this.db.prepare(
-        "select s.csrf, s.expires, u.*, (select count(*) from admins a where a.steam_id=u.steam_id) as is_admin "
+        "select s.csrf, s.expires, u.*, (select count(*) from admins a where a.steam_id=u.steam_id) as is_admin, (select k.version from mod_keys k where k.steam_id=u.steam_id and k.version is not null order by k.last_used desc limit 1) as modver "
         + "from sessions s join users u on u.steam_id=s.steam_id where s.token_hash=?").bind(await sha(tok)).first();
       if (r && r.expires > now() && !r.banned) {
         r.admin = r.is_admin > 0;
@@ -204,6 +223,13 @@ class Ctx {
     return this.url.origin + this.url.pathname + (q ? "?" + q : "");
   }
 
+  async modBanner(s) {
+    if (!s || !s.modver) return "";
+    const latest = await latestModVersion();
+    if (!latest || semverCmp(latest, s.modver) <= 0) return "";
+    return `<div class="modupd">Your replay mod is ${h(s.modver)} and ${h(latest)} is out. Close the game and open the <b>Dow4 Mod Manager</b> to update, or <a href="${h(u("/downloads"))}">download it here</a>.</div>`;
+  }
+
   async page(title, body, { code = 200, wide = false, og = null, script = "", noindex = false } = {}) {
     const s = await this.session();
     const who = s
@@ -232,10 +258,10 @@ ${this.ogTags(title, og)}${this.test || noindex || code !== 200 ? '<meta name="r
 ${this.test ? "" : `<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${ADSENSE}" crossorigin="anonymous"></script>`}
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Michroma&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="${u("/static/css/style.css?33")}">
+<link rel="stylesheet" href="${u("/static/css/style.css?34")}">
 </head>
 <body>
-<header class="top"><div class="bar">
+${await this.modBanner(s)}<header class="top"><div class="bar">
 <a class="brand" href="${u("/")}"><img src="${u("/static/img/dow4-64.png")}" alt="" width="32" height="32">DoW4<span>/</span>central</a>
 <input type="checkbox" id="menuck" class="menuck" aria-label="Menu"><label for="menuck" class="menubtn">Menu</label>
 <nav>${links}</nav>
@@ -1994,7 +2020,8 @@ async function modAuth(C) {
   const hash = await sha(m[1]);
   const r = await C.db.prepare("select k.id, k.steam_id, u.name, u.banned, (select count(*) from admins a where a.steam_id=u.steam_id) as is_admin from mod_keys k join users u on u.steam_id=k.steam_id where k.hash=?").bind(hash).first();
   if (!r || r.banned) return null;
-  await C.db.prepare("update mod_keys set last_used=? where id=?").bind(now(), r.id).run();
+  const ua = /^Dow4(?:Replays|Observer)\/(\d+\.\d+\.\d+)/.exec(C.req.headers.get("User-Agent") || "");
+  await C.db.prepare("update mod_keys set last_used=?, version=coalesce(?, version) where id=?").bind(now(), ua ? ua[1] : null, r.id).run();
   return { steam_id: r.steam_id, name: r.name, admin: r.is_admin > 0, key_id: r.id };
 }
 

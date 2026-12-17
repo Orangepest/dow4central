@@ -48,7 +48,7 @@ create index if not exists h_k on hits(kind, key, t);
 create table if not exists tournaments(
   id integer primary key autoincrement, slug text unique, name text, organizer text, starts real, ends real,
   url text, discord text, about text, open integer default 1, created real);
-create table if not exists mod_keys(id integer primary key autoincrement, hash text unique, steam_id text, created real, last_used real, label text);
+create table if not exists mod_keys(id integer primary key autoincrement, hash text unique, steam_id text, created real, last_used real, label text, version text);
 create index if not exists mk_steam on mod_keys(steam_id);
 create index if not exists r_fp on replays(fp);
 create table if not exists mod_links(code text primary key, poll text, sid text, t real);
