@@ -232,7 +232,7 @@ ${this.ogTags(title, og)}${this.test || noindex || code !== 200 ? '<meta name="r
 ${this.test ? "" : `<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${ADSENSE}" crossorigin="anonymous"></script>`}
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Michroma&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="${u("/static/css/style.css?32")}">
+<link rel="stylesheet" href="${u("/static/css/style.css?33")}">
 </head>
 <body>
 <header class="top"><div class="bar">

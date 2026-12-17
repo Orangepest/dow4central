@@ -917,7 +917,9 @@ table.ladder{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nu
 
 @media(min-width:761px){.bar{flex-wrap:nowrap;gap:18px}.top nav{flex-wrap:nowrap;gap:16px;white-space:nowrap}.find{flex:0 1 180px;min-width:100px}.find input{width:100%}.me span{max-width:110px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}}
 @media(min-width:761px) and (max-width:1500px){.steam .lg{display:none}}
-@media(min-width:761px) and (max-width:1100px){.top nav a.cornerlink span.cn{display:none}}
+@media(min-width:761px) and (max-width:1500px){.top nav a.cornerlink span.cn{display:none}}
+@media(min-width:761px){.brand{flex:none}.top nav{min-width:0;overflow-x:auto;scrollbar-width:none}.top nav a{flex:none}.me,.steam{flex:none}}
+@media(min-width:761px) and (max-width:1300px){.top nav{gap:12px}.top nav a{font-size:14px}}
 .ledger .sw.spm,.ledger .sw.ork,.ledger .sw.nec,.ledger .sw.adm,.side .who .sw.spm,.side .who .sw.ork,.side .who .sw.nec,.side .who .sw.adm,.phead .sw.spm,.phead .sw.ork,.phead .sw.nec,.phead .sw.adm,.pgrid .sw.spm,.pgrid .sw.ork,.pgrid .sw.nec,.pgrid .sw.adm{width:16px;height:16px;vertical-align:-3px;background:center/contain no-repeat}
 .side .who .sw.spm,.side .who .sw.ork,.side .who .sw.nec,.side .who .sw.adm{width:20px;height:20px;vertical-align:-4px}
 :is(.ledger,.side .who,.phead,.pgrid) .sw.spm{background-image:url(/static/img/fac/spm.webp)}
@@ -929,3 +931,4 @@ table.ladder{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nu
 .adu ins{min-height:90px}.lname .lgames{margin-left:8px;font:500 11px 'IBM Plex Mono',ui-monospace,monospace;color:var(--mute);text-decoration:none;white-space:nowrap}
 .lname .lgames:hover{color:inherit;text-decoration:underline}
 .pname .lgames{display:block;margin:2px 0 0;font:500 11px 'IBM Plex Mono',ui-monospace,monospace;color:var(--mute);text-decoration:none}
+@media(min-width:761px) and (max-width:1150px){.bar{flex-wrap:wrap;row-gap:4px}.top nav{order:5;flex:1 1 100%;overflow:visible}.find{margin-left:auto}}
