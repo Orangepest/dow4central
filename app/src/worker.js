@@ -685,6 +685,42 @@ async function companions(C, key) {
   return a || b ? `<section class="lblock comp">${a}${b}</section>` : "";
 }
 
+const GAMES_PER_PAGE = 50;
+
+async function playerGames(C, key, total) {
+  const pages = Math.max(1, Math.ceil(total / GAMES_PER_PAGE));
+  let page = parseInt(C.q("gp", "1"), 10);
+  if (!(page >= 1)) page = 1;
+  page = Math.min(page, pages);
+  const db = C.db;
+  const sub = "select replay_id from replay_players where name_key=?";
+  const [rowsR, nvR] = await db.batch([
+    db.prepare(`select r.id, r.map, r.title, r.source, r.version, r.duration, r.played, r.winner_team, r.t_round, t.name as tname, t.slug as tslug from replays r left join tournaments t on t.id=r.tournament_id where r.id in (${sub}) order by r.played desc limit ? offset ?`).bind(key, GAMES_PER_PAGE, (page - 1) * GAMES_PER_PAGE),
+    db.prepare("select distinct version from replays"),
+  ]);
+  const rows = rowsR.results;
+  const nv = newestVersion(nvR.results.map((x) => x.version));
+  const ids = rows.map((r) => r.id);
+  const [pl, cc] = await Promise.all([fetchPlayers(db, ids), commentCounts(db, ids)]);
+  const l = (p) => h(u(`/p/${quote(key)}${p > 1 ? "?gp=" + p : ""}#games`));
+  const nav = pages > 1
+    ? `<nav class="pages">${page > 1 ? `<a href="${l(page - 1)}">Newer</a>` : ""}<span>Page ${page} of ${pages}</span>${page < pages ? `<a href="${l(page + 1)}">Older</a>` : ""}</nav>`
+    : "";
+  return `<section class="lblock" id="games"><h2 class="ltitle">All games on the site (${fmtComma(total)})</h2>`
+    + replayTable(rows, pl, cc, nv, "No games yet.") + nav + "</section>";
+}
+
+async function siteGameCounts(C, keys) {
+  const out = new Map();
+  const want = [...new Set(keys.filter(Boolean))];
+  for (let i = 0; i < want.length; i += 90) {
+    const part = want.slice(i, i + 90);
+    const r = await C.db.prepare(`select name_key as k, count(*) as n from replay_players where name_key in (${part.map(() => "?").join(",")}) group by name_key`).bind(...part).all();
+    for (const x of r.results) out.set(x.k, x.n);
+  }
+  return out;
+}
+
 function ladderAvatar(entries) {
   const av = entries.map((p) => p.avatar).find(Boolean);
   return avIcon(av, "ic pav");
@@ -796,7 +832,9 @@ async function ladderPage(C) {
     }
   }
   const blabel = new Map(boards.map((b) => [b.board, boardLabel(b)]));
-  const who = (r) => r.name ? `<a href="${h(u("/p/" + quote(r.name_key)))}">${avIcon(r.avatar, "ic xs")}${h(r.name)}</a>` : '<span class="mute">Unknown</span>';
+  const games = await siteGameCounts(C, rows.map((r) => r.name_key));
+  const gtag = (r) => { const n = games.get(r.name_key); return n ? `<a class="lgames" href="${h(u("/p/" + quote(r.name_key) + "#games"))}" title="Games of ${h(r.name)} on the site">${n} game${n === 1 ? "" : "s"}</a>` : ""; };
+  const who = (r) => r.name ? `<a href="${h(u("/p/" + quote(r.name_key)))}">${avIcon(r.avatar, "ic xs")}${h(r.name)}</a>${gtag(r)}` : '<span class="mute">Unknown</span>';
   const wr = (r) => { const g = r.won + r.lost; return g ? Math.round(100 * r.won / g) : null; };
   const top = (r) => { const n = players.get(r.board) || 1; const t = Math.max(1, Math.ceil(100 * r.rank / n)); return t <= 50 ? `top ${t}%` : ""; };
   if (!q && page === 1 && rows.length >= 3) {
@@ -1731,7 +1769,7 @@ async function player(C, key) {
   else extra = '<p class="claim mute">If this is you, sign in with Steam and claim the name to build one profile from all your names.</p>';
   const fl = String(sum.f || "").split(",").filter(Boolean).map((f) => FACTIONS[f] || f).join(", ");
   const og = { title: `${hit.name}: Dawn of War IV games`, description: `${hit.name}'s Dawn of War IV replays on DoW4 Central: ${sum.n} game${sum.n === 1 ? "" : "s"}${fl ? ` as ${fl}` : ""}, with build orders, armies, kill trades and win rates.${ladLine}` };
-  const after = block + await companions(C, key);
+  const after = await playerGames(C, key, sum.n) + block + await companions(C, key);
   return profileShell(C, hit.name, { title: hit.name, keys: [key], avatar: null, extra, after, icon: ladderAvatar(entries) }, og);
 }
 
