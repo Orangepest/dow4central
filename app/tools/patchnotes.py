@@ -48,8 +48,9 @@ loaded = [json.load(open(p)) for p in snaps]
 for i, s in enumerate(loaded):
     tag = str(s['build']).split('.')[0]
     m = {**meta.get(tag, {}), **manual.get(tag, {})}
-    changes = diff(loaded[i - 1], s) if i else list(manual.get(tag, {}).get('changes', []))
-    patches.append({'build': tag, 'version': m.get('version', ''), 'date': m.get('date', ''), 'note': m.get('note', '') if not i else '', 'changes': changes})
+    hide = {(x[0], x[1]) for x in m.get('hide', [])}
+    changes = [c for c in (diff(loaded[i - 1], s) if i else []) if (c['id'], c['field']) not in hide] + list(m.get('changes', []))
+    patches.append({'build': tag, 'version': m.get('version', ''), 'date': m.get('date', ''), 'note': m.get('note', ''), 'changes': changes})
 patches.reverse()
 json.dump(patches, open(os.path.join(APP, 'src', 'patchnotes.json'), 'w'), separators=(',', ':'))
 print(len(patches), 'patches,', sum(len(p['changes']) for p in patches), 'changes')

@@ -4,9 +4,66 @@
     "date": "2026-12-10",
     "note": "Changes found by comparing the game data before and after this patch.",
     "changes": [
-      {"id": "unit_adm_sicarian_blades_default", "name": "Sicarian Ruststalkers", "faction": "adm", "field": "Cost", "old": "240 requisition, 18 power", "new": "280 requisition, 30 power"},
-      {"id": "unit_adm_sicarian_blades_default", "name": "Sicarian Ruststalkers", "faction": "adm", "field": "Transonic blades damage", "old": "1400", "new": "1200"},
-      {"id": "unit_adm_sicarian_blades_default", "name": "Sicarian Ruststalkers", "faction": "adm", "field": "Transonic blades armour pierce", "old": "6", "new": "4"}
+      {
+        "id": "unit_adm_sicarian_blades_default",
+        "name": "Sicarian Ruststalkers",
+        "faction": "adm",
+        "field": "Cost",
+        "old": "240 requisition, 18 power",
+        "new": "280 requisition, 30 power"
+      },
+      {
+        "id": "unit_adm_sicarian_blades_default",
+        "name": "Sicarian Ruststalkers",
+        "faction": "adm",
+        "field": "Transonic blades damage",
+        "old": "1400",
+        "new": "1200"
+      },
+      {
+        "id": "unit_adm_sicarian_blades_default",
+        "name": "Sicarian Ruststalkers",
+        "faction": "adm",
+        "field": "Transonic blades armour pierce",
+        "old": "6",
+        "new": "4"
+      }
+    ]
+  },
+  "7153": {
+    "version": "2",
+    "date": "2026-12-18",
+    "hide": [
+      [
+        "unit_nec_deathmark_disintegrator_default",
+        "New weapon: Synapticdisintegrator skirmish"
+      ]
+    ],
+    "changes": [
+      {
+        "id": "unit_nec_deathmark_disintegrator_default",
+        "name": "Deathmarks",
+        "faction": "nec",
+        "field": "Synaptic disintegrator DPS",
+        "old": "20",
+        "new": "15"
+      },
+      {
+        "id": "unit_spm_dreadnoughtrdm_onsgatling_default",
+        "name": "Redemptor Dreadnought",
+        "faction": "spm",
+        "field": "Armour of Contempt",
+        "old": "none",
+        "new": "gained on kills and veterancy"
+      },
+      {
+        "id": "unit_spm_invictor_incendium_default",
+        "name": "Invictor Tactical Warsuit",
+        "faction": "spm",
+        "field": "Armour of Contempt",
+        "old": "none",
+        "new": "gained on kills and veterancy"
+      }
     ]
   }
 }
