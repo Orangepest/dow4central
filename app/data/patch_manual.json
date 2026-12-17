@@ -65,6 +65,14 @@
         "new": "gained on kills and veterancy"
       },
       {
+        "id": "unit_spm_invictor_incendium_default",
+        "name": "Invictor Tactical Warsuit",
+        "faction": "spm",
+        "field": "Twin Ironhail Autocannon DPS (upgrade)",
+        "old": "",
+        "new": "Increased, now 75"
+      },
+      {
         "id": "unit_spm_phoboscptuniq_default",
         "name": "Captain (Cyrus)",
         "faction": "spm",
