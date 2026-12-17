@@ -334,9 +334,25 @@ async function commentCounts(db, ids) {
   return out;
 }
 
+let META = null;
+async function siteMeta(db) {
+  if (META && META.at > Date.now() - 120000) return META;
+  const [v, m, n, rv] = await db.batch([
+    db.prepare("select distinct version from replays"),
+    db.prepare("select distinct map from replays order by map"),
+    db.prepare("select count(*) as n from replays"),
+    db.prepare("select replay_id from reviews"),
+  ]);
+  META = { at: Date.now(), versions: v.results.map((x) => x.version), maps: m.results.map((x) => x.map), total: n.results[0].n, reviewed: rv.results.map((x) => x.replay_id) };
+  return META;
+}
+
+function dropMeta() {
+  META = null;
+}
+
 async function newest(db) {
-  const r = await db.prepare("select distinct version from replays").all();
-  return newestVersion(r.results.map((x) => x.version));
+  return newestVersion((await siteMeta(db)).versions);
 }
 
 async function steamProfile(sid) {
@@ -384,7 +400,7 @@ async function home(C) {
   for (const f of new Set([fa, fb].filter(Boolean))) {
     if (f in FACTIONS) {
       const need = fa === fb ? 2 : 1;
-      where.push(`(select count(*) from replay_players x where x.replay_id=r.id and x.faction=?)>=${need}`);
+      where.push(`r.id in (select replay_id from replay_players where faction=? group by replay_id having count(*)>=${need})`);
       args.push(f);
     }
   }
@@ -392,13 +408,10 @@ async function home(C) {
   if (patch) { where.push("r.version=?"); args.push(patch); }
   const sw = where.length ? " where " + where.join(" and ") : "";
   const db = C.db;
-  const [totalR, rowsR, mapsR, versR, allR, revR, latestR, talkR] = await db.batch([
+  const meta = await siteMeta(db);
+  const [totalR, rowsR, latestR, talkR] = await db.batch([
     db.prepare("select count(*) as n from replays r" + sw).bind(...args),
     db.prepare(`select r.id, r.map, r.title, r.source, r.version, r.duration, r.played, r.winner_team, r.t_round, t.name as tname, t.slug as tslug from replays r left join tournaments t on t.id=r.tournament_id${sw} order by r.played desc limit ? offset ?`).bind(...args, PER_PAGE, (page - 1) * PER_PAGE),
-    db.prepare("select distinct map from replays order by map"),
-    db.prepare("select distinct version from replays"),
-    db.prepare("select count(*) as n from replays"),
-    db.prepare("select replay_id from reviews"),
     db.prepare("select v.replay_id, v.body, r.map from reviews v join replays r on r.id=v.replay_id order by v.updated desc limit 1"),
     db.prepare("select c.body, c.created, c.replay_id, c.id, u.name, r.map from comments c join users u on u.steam_id=c.steam_id join replays r on r.id=c.replay_id where c.deleted=0 order by c.created desc limit 5"),
   ]);
@@ -409,10 +422,10 @@ async function home(C) {
   const [players, cc, latestPlayers] = await Promise.all([
     fetchPlayers(db, ids), commentCounts(db, ids), latest ? fetchPlayers(db, [latest.replay_id]) : new Map(),
   ]);
-  const versions = versR.results.map((x) => x.version).sort((a, b) => cmpVersion(b, a));
-  const nv = newestVersion(versR.results.map((x) => x.version));
-  const maps = mapsR.results.map((x) => x.map);
-  const reviewed = new Set(revR.results.map((x) => x.replay_id));
+  const versions = [...meta.versions].sort((a, b) => cmpVersion(b, a));
+  const nv = newestVersion(meta.versions);
+  const maps = meta.maps;
+  const reviewed = new Set(meta.reviewed);
   const talk = talkR.results;
   const sel = (name, cur, options, anyLabel) => `<select name="${name}" aria-label="${h(anyLabel)}"><option value="">${h(anyLabel)}</option>`
     + options.map(([v, l]) => `<option value="${h(v)}"${v === cur ? " selected" : ""}>${h(l)}</option>`).join("") + "</select>";
@@ -452,7 +465,7 @@ async function home(C) {
     + `match you play is saved with a kill log, ready to upload.</p><a class="btn" href="${h(u("/downloads"))}">Get the mod</a></section>`
     + `<section class="recent"><h2>Tournaments</h2><p class="mute small">Casts, brackets and replays from community events.</p><a href="${h(u("/tournaments"))}">Tournament replays</a> · <a href="${DISCORD}">Tournament Hub Discord</a></section>`;
   const aside = `<aside>${card}${side}${mod}</aside>`;
-  const nall = allR.results[0].n;
+  const nall = meta.total;
   const intro = nall
     ? `<h1>Dawn of War IV replays, taken apart.</h1><p>${nall} game${nall === 1 ? "" : "s"} with build orders, kill logs, trades and a performance read. Results stay hidden until you click them.</p>`
     : "<h1>New patch, fresh start.</h1><p>Every game you upload gets build orders, an army chart, kill trades and a performance read. Install the replay mod, play, and upload the first games.</p>";
@@ -735,12 +748,11 @@ async function playerGames(C, key, total) {
   page = Math.min(page, pages);
   const db = C.db;
   const sub = "select replay_id from replay_players where name_key=?";
-  const [rowsR, nvR] = await db.batch([
-    db.prepare(`select r.id, r.map, r.title, r.source, r.version, r.duration, r.played, r.winner_team, r.t_round, t.name as tname, t.slug as tslug from replays r left join tournaments t on t.id=r.tournament_id where r.id in (${sub}) order by r.played desc limit ? offset ?`).bind(key, GAMES_PER_PAGE, (page - 1) * GAMES_PER_PAGE),
-    db.prepare("select distinct version from replays"),
+  const [rowsR, nv] = await Promise.all([
+    db.prepare(`select r.id, r.map, r.title, r.source, r.version, r.duration, r.played, r.winner_team, r.t_round, t.name as tname, t.slug as tslug from replays r left join tournaments t on t.id=r.tournament_id where r.id in (${sub}) order by r.played desc limit ? offset ?`).bind(key, GAMES_PER_PAGE, (page - 1) * GAMES_PER_PAGE).all(),
+    newest(db),
   ]);
   const rows = rowsR.results;
-  const nv = newestVersion(nvR.results.map((x) => x.version));
   const ids = rows.map((r) => r.id);
   const [pl, cc] = await Promise.all([fetchPlayers(db, ids), commentCounts(db, ids)]);
   const l = (p) => h(u(`/p/${quote(key)}${p > 1 ? "?gp=" + p : ""}#games`));
@@ -2348,6 +2360,27 @@ async function apiGames(C) {
   return C.send(200, r.j, "application/json; charset=utf-8", extra);
 }
 
+const NOCACHE = /^\/(api|admin|me$|login$|auth|link$|upload$|r\/[A-Za-z0-9]+\/download$)/;
+
+async function cachedGet(C) {
+  if (C.test || C.req.method !== "GET" || C.cookies()[COOKIE] || NOCACHE.test(C.path) || typeof caches === "undefined") return handleGet(C);
+  const key = new Request(C.url.toString(), { method: "GET" });
+  const cache = caches.default;
+  const hit = await cache.match(key);
+  if (hit) {
+    const r = new Response(hit.body, hit);
+    r.headers.set("Cache-Control", "no-cache");
+    r.headers.set("X-Page-Cache", "hit");
+    return r;
+  }
+  const res = await handleGet(C);
+  if (res.status !== 200 || res.headers.has("Set-Cookie") || !(res.headers.get("Content-Type") || "").startsWith("text/html")) return res;
+  const store = new Response(res.clone().body, res);
+  store.headers.set("Cache-Control", `public, max-age=${C.path === "/" ? 30 : 60}`);
+  await cache.put(key, store);
+  return res;
+}
+
 async function handleGet(C) {
   const p = C.path;
   if (p === "/") return home(C);
@@ -2511,8 +2544,11 @@ export default {
         return Response.redirect(C.url.protocol + "//" + C.url.hostname.slice(4) + C.url.pathname + C.url.search, 301);
       }
       if (C.path.length > 1 && C.path.endsWith("/")) return C.redirect(C.path.replace(/\/+$/, "") + C.url.search);
-      if (req.method === "GET" || req.method === "HEAD") return await handleGet(C);
-      if (req.method === "POST") return await handlePost(C);
+      if (req.method === "GET" || req.method === "HEAD") return await cachedGet(C);
+      if (req.method === "POST") {
+        dropMeta();
+        return await handlePost(C);
+      }
       return C.text(405, "method not allowed");
     } catch (e) {
       if (e instanceof HttpError) return C.text(e.code, e.message);

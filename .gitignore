@@ -1,3 +1,5 @@
 node_modules/
 .wrangler/
 .dev.vars
+local/
+app/wrangler.local.toml

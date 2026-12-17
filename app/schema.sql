@@ -13,6 +13,9 @@ create table if not exists replays(
 create index if not exists r_tour on replays(tournament_id);
 create index if not exists r_stream on replays(stream);
 create index if not exists r_played on replays(played);
+create index if not exists r_version on replays(version);
+create index if not exists r_map on replays(map);
+create index if not exists rp_faction_r on replay_players(faction, replay_id);
 create index if not exists r_uploader on replays(uploader_id);
 create table if not exists replay_players(
   replay_id text, slot integer, team integer, name text, name_key text, faction text,
