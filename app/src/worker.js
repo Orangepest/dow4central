@@ -256,7 +256,7 @@ class Ctx {
       return `<a href="${h(u(href))}"${cls ? ` class="${cls}"` : ""}${here ? ' aria-current="page"' : ""}>${label}</a>`;
     };
     const tours = await tourCount(this.db);
-    const links = [nav("/", "Replays"), ...(tours ? [nav("/tournaments", "Tournaments")] : []), nav("/stats", "Stats"), ...(LADDER_PUBLIC ? [nav("/ladder", "Ladder")] : []), ...(UNITS_PUBLIC ? [nav("/units", "Units")] : []), nav("/upload", "Upload"), nav("/downloads", "Downloads")]
+    const links = [nav("/", "Replays"), ...(tours ? [nav("/tournaments", "Tournaments")] : []), nav("/stats", "Stats"), nav("/patches", "Patches"), ...(LADDER_PUBLIC ? [nav("/ladder", "Ladder")] : []), ...(UNITS_PUBLIC ? [nav("/units", "Units")] : []), nav("/upload", "Upload"), nav("/downloads", "Downloads")]
       .concat(s ? [nav("/u/" + s.steam_id, "Profile")] : [])
       .concat(s && s.admin ? [nav("/admin", "Admin")] : [])
       .concat([nav("/corner", `<img src="${h(u("/static/img/logo.jpg"))}" alt="" width="22" height="22"><span class="cn">Bikerush's corner</span>`, "cornerlink")]).join("");
