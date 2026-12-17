@@ -321,16 +321,22 @@ ${script}<script type="module" src="${u("/static/js/client.js?24")}"></script>
 async function fetchPlayers(db, ids) {
   const out = new Map();
   if (!ids.length) return out;
-  const r = await db.prepare(`select * from replay_players where replay_id in (${ids.map(() => "?").join(",")}) order by slot`).bind(...ids).all();
-  for (const p of r.results) teamsFirst(out, p.replay_id, () => []).push(p);
+  for (let i = 0; i < ids.length; i += 90) {
+    const part = ids.slice(i, i + 90);
+    const r = await db.prepare(`select * from replay_players where replay_id in (${part.map(() => "?").join(",")}) order by slot`).bind(...part).all();
+    for (const p of r.results) teamsFirst(out, p.replay_id, () => []).push(p);
+  }
   return out;
 }
 
 async function commentCounts(db, ids) {
   const out = new Map();
   if (!ids.length) return out;
-  const r = await db.prepare(`select replay_id, count(*) as n from comments where deleted=0 and replay_id in (${ids.map(() => "?").join(",")}) group by replay_id`).bind(...ids).all();
-  for (const x of r.results) out.set(x.replay_id, x.n);
+  for (let i = 0; i < ids.length; i += 90) {
+    const part = ids.slice(i, i + 90);
+    const r = await db.prepare(`select replay_id, count(*) as n from comments where deleted=0 and replay_id in (${part.map(() => "?").join(",")}) group by replay_id`).bind(...part).all();
+    for (const x of r.results) out.set(x.replay_id, x.n);
+  }
   return out;
 }
 
